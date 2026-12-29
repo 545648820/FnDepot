@@ -1,20 +1,20 @@
 # HFish 蜜罐（轻量版）（`HFishLite`）
 
-把微步在线 HFish 威胁情报蜜罐集群管理系统（3.3.6）封装为飞牛 fnOS 应用。与内置二进制的打包方式不同，本应用**不内置 HFish 程序文件**：安装时按设备 CPU 架构从 HFish 官方分发地址获取官方安装包，并执行官方安装命令完成部署；管理台与业务 API 以应用专属低权限用户 `HFishLite` 运行（root 仅用于安装/卸载等系统集成步骤，服务进程不以 UID 0 启动）。适用于自有网络或已获书面授权场景的防护与安全测试。
+把微步在线 HFish 威胁情报蜜罐集群管理系统（3.3.6）封装为飞牛 fnOS 应用。安装时按设备 CPU 架构从 HFish 官方分发地址获取官方安装包，并执行官方安装命令完成部署；管理台与业务 API 以应用专属低权限用户 `HFishLite` 运行（root 仅用于安装/卸载等系统集成步骤，服务进程不以 UID 0 启动）。适用于自有网络或已获书面授权场景的防护与安全测试。
 
 ## 应用信息
 
 | 项目 | 值 |
 | --- | --- |
 | 应用标识 `appname` | `HFishLite` |
-| 当前版本 | 1.1.2 |
+| 当前版本 | 1.1.5 |
 | 架构 | `all`（安装时按 `uname -m` 取官方 `linux-amd64` 或 `linux-arm64` 安装包） |
 | 服务端口 | 4433（Web 管理台，HTTPS）；4434（节点通信，由 HFish 自身监听，`manifest` 不声明） |
 | 运行身份 | `run-as=root`（仅安装/卸载系统集成等特权步骤，与包内 `config/privilege` 一致）；管理台与业务进程以应用专属低权限用户 `HFishLite` 运行，启动前回收 root 残留并拒绝以 UID 0 启动 |
 | 数据目录 | `/var/apps/HFishLite/var/hfish`，软链接到 `/usr/share/hfish` |
 | 最低系统版本 | `0.0.1` |
 | 桌面入口 | HTTPS 直连 `https://<NAS 地址>:4433/web/`（不接入飞牛统一网关） |
-| 安装包 | `HFishLite1.1.2.fpk`，134,132 字节 |
+| 安装包 | `HFishLite1.1.5.fpk`，135,925 字节 |
 
 ## 安装后
 
@@ -52,6 +52,18 @@
 服务进程以非 root 用户运行，无法绑定 1024 以下端口。HFish 自带的 `Tomcat(80)`、`TCP(135)` 蜜罐保持启用但不会监听成功，控制台会显示「蜜罐部分离线」，**属预期现象**：请关闭这两个蜜罐或改用高位端口。应用不申请任何文件能力（不使用 `setcap`），不通过提权方式绑定低端口。
 
 ## 版本历史
+
+### 1.1.5（2026-12-29）
+
+应用介绍按实际行为重述，向导提示精简，并新增两套自检脚本：
+
+- **应用介绍（`desc`）**：删除「不内置 HFish 程序文件」「可填本地安装包绝对路径离线安装」「卸载保留数据与配置」三处描述，改为按实际行为表述。
+- **网卡候选注入**：「监听地址」下拉的本机网卡候选改由安装、升级、保存设置、启动四个时点由后端注入（`hfish_inject_bind_options`），此前只覆盖其中部分时点。
+- **网络监听自检**：新增 `scripts/hfish_net_check.sh`，可在设备上直接执行，逐项检查运行环境、网卡、`wizard/config`、候选数与注入标记 `.bind_options`、`config.toml` 的 `web_addr` / `api_addr` 与 4433/4434 监听状态，输出 `PASS` / `WARN` / `FAIL` 并支持 `--json`，日志写入 `/var/apps/HFishLite/var/net-check.log`，用于定位「下拉里没有我的网卡」断在哪一步。
+- **打包前自检**：新增 `tools/check_wizard.py`，校验四个向导文件（`install` / `config` / `uninstall` / `upgrade`）的结构、字段类型、`tips` 非空与 `manifest` 版本号一致性、`desktop_uidir` 存在。
+- **卸载确认页**：提示拆短，不再承诺「默认保留 HFish 数据与配置」，保留或删除由「同时删除 HFish 数据与配置」开关决定。
+- **网络监听提示**：重复提示合并精简，控件与提示一一对应。
+- **开关渲染**：全部 `switch` 控件保持平台默认渲染（胶囊开关、文字在左、开关在右、同一水平行）。平台 `switch` 左右顺序由客户端渲染决定，向导 JSON 无 `layout` / `order` / `align` / `controlPosition` 等字段，应用侧无法改为「控件在前」；若改用 `checkbox` 会成为勾选框样式，故不改。
 
 ### 1.1.2（2026-12-29）
 
@@ -93,29 +105,32 @@
 
 本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本未在仓库中提供安装包。
 
-## 测试状态（1.1.2）
+## 测试状态（1.1.5）
 
 | 验证项 | 结果 |
 | --- | --- |
 | 生命周期脚本语法检查（13 个脚本，`bash -n`） | 13 项通过，失败 0 |
-| 包结构与内容核验（`verify`，含 manifest 版本号与段位、向导 JSON、字段 `tips`、三条引导文案、`app.tgz`、签名、checksums） | 116 项通过，失败 0 |
-| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5，均 `4ff5772cc0bf5917392dd0813b57eeb3` |
+| 包内 `META-INF/checksums.json` 逐文件校验 | 20 个条目全部一致，失败 0 |
+| 打包前自检 `tools/check_wizard.py` | 6 项通过，0 项警告，0 项失败 |
+| 设备端自检脚本 `scripts/hfish_net_check.sh` | 已随包提供，`bash -n` 通过；设备上按 `PASS` / `WARN` / `FAIL` 输出 |
+| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5，均 `2d049886950b8c42a05551c7624ef3f3` |
 | 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256`，签名 256 字节 |
 
 ## 安装包
 
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
-| `HFishLite1.1.2.fpk`（当前版本） | 134,132 字节 | `811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2` |
+| `HFishLite1.1.5.fpk`（当前版本） | 135,925 字节 | `3d908b9d6dbaebaf00d34758ee99feb707364c8b7ef49c590d3f8fad2a242c59` |
+| `HFishLite1.1.2.fpk` | 134,132 字节 | `811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2` |
 | `HFishLite1.1.0.fpk` | 133,327 字节 | `9b887918733bc9c656f1deabe3c490d3ffaff58e8c8495c0584ba230b1088b05` |
 | `HFishLite1.0.9.fpk` | 137,538 字节 | `5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275` |
 
-包体小于 100 MB，安装包随仓库发布，`fnpack.json` 中 `download_url` 使用仓库相对路径 `HFishLite/HFishLite1.1.2.fpk`；同一份包同时作为 `v1.1.2` GitHub Release 资产提供下载。
+包体小于 100 MB，安装包随仓库发布，`fnpack.json` 中 `download_url` 使用仓库相对路径 `HFishLite/HFishLite1.1.5.fpk`；同一份包同时作为 `v1.1.5` GitHub Release 资产提供下载。
 
 下载后可核对（Linux / macOS）：
 
 ```bash
-echo "811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2  HFishLite1.1.2.fpk" | sha256sum -c -
+echo "3d908b9d6dbaebaf00d34758ee99feb707364c8b7ef49c590d3f8fad2a242c59  HFishLite1.1.5.fpk" | sha256sum -c -
 ```
 
 ## 校验
@@ -123,16 +138,18 @@ echo "811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2  HFishLit
 - 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`（与 `HFish` 应用同一开发者证书）。
 - `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致。
 - 包内 `app.tgz` 顶层为 `config`、`scripts`、`ui`，不含统一网关文件。
-- `manifest` 关键字段：`appname=HFishLite`、`version=1.1.2`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
+- `manifest` 关键字段：`appname=HFishLite`、`version=1.1.5`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
 
 ## 源码
 
-FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一致：`manifest`、`ICON.PNG`、`ICON_256.PNG`、`cmd/`、`config/`、`wizard/` 在包根，运行文件归入 `app/`（`app/scripts`、`app/ui`）。构建与调试说明见 [`src/README.md`](src/README.md)。
+FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一致：`manifest`、`ICON.PNG`、`ICON_256.PNG`、`cmd/`、`config/`、`wizard/` 在包根，运行文件归入 `app/`（`app/scripts`、`app/ui`）。
+
+`tools/` 为不随包发布的打包前工具：`tools/check_wizard.py` 校验四个向导文件的结构、字段类型、`tips` 非空与 `manifest` 版本号一致性，构建前执行 `python tools/check_wizard.py`，输出 `PASS` / `WARN` / `FAIL`。设备侧网络自检脚本 `app/scripts/hfish_net_check.sh` 随包发布，部署后可直接在 NAS 上执行排障。构建与调试说明见 [`src/README.md`](src/README.md)。
 
 ## 构建
 
 ```text
-fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.1.2.fpk
+fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.1.5.fpk
 ```
 
 打包成功后不得再修改包内文件；应用内容变化必须递增版本并重新构建。

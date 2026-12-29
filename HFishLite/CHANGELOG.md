@@ -2,6 +2,25 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.1.5] - 2026-12-29
+
+### 变更
+
+- **应用介绍（`manifest.desc`）**：删除「不内置 HFish 程序文件」「可填本地安装包绝对路径离线安装」「卸载保留数据与配置」三处描述，改为按实际行为表述（安装时按架构从官方地址下载并执行官方安装命令、管理台与业务进程以 `HFishLite` 用户运行、监听地址可选自动/网卡 IPv4/手动填写）。
+- **网卡候选注入**：「监听地址」下拉的本机网卡候选改由安装、升级、保存设置、启动四个时点由 `hfish_inject_bind_options` 注入。
+- **新增设备端自检脚本** `app/scripts/hfish_net_check.sh`：只读检查运行环境、网卡、`wizard/config` 结构、候选数与注入标记 `.bind_options`、`config.toml` 的 `web_addr` / `api_addr`、4433/4434 监听状态；逐项输出 `PASS` / `WARN` / `FAIL`，支持 `--json`，日志写 `/var/apps/HFishLite/var/net-check.log`，退出码 `0` PASS / `1` FAIL / `2` WARN，用于定位「监听地址下拉里没有我的网卡」断在哪一步。
+- **新增打包前自检脚本** `tools/check_wizard.py`：校验 `wizard/install`、`wizard/config`、`wizard/uninstall`、`wizard/upgrade` 与 `manifest` 的结构、字段类型、`tips` 非空、版本号一致性与 `desktop_uidir` 存在。
+- **卸载确认页**：提示拆短，不再承诺「默认保留 HFish 数据与配置」，改为「数据库、日志与蜜罐配置是否一并删除，由下方开关决定」。
+- **网络监听步骤**：重复提示合并精简，控件与提示一一对应。
+- **开关渲染**：全部 `switch` 控件保持平台默认渲染（胶囊开关、文字在左、开关在右、同一水平行）。平台 `switch` 左右顺序由客户端渲染决定，向导 JSON 无 `layout` / `order` / `align` / `controlPosition` 字段，应用侧无法改为控件在前；改用 `checkbox` 会变为勾选框样式，故不改。
+- 新增安装包 `HFishLite/HFishLite1.1.5.fpk`（135,925 字节，SHA256 `3d908b9d6dbaebaf00d34758ee99feb707364c8b7ef49c590d3f8fad2a242c59`）；`fnpack.json` 的 `apps.HFishLite.releases` 新增 `1.1.5`、`desc` 与 manifest 同步；`preview_urls` 与预览图同步为 1.1.5（`preview_1_network.png` 替换为 1.1.5 定稿网络监听页，新增 `preview_2_uninstall.png` 卸载确认页），README 与 CHANGELOG 版本信息同步为 1.1.5，1.1.4 归档为 `HFishLite_1.1.4_prev.fpk` 保留在构建目录。
+
+### 验证
+
+- 生命周期脚本 `bash -n`：13 个脚本通过，失败 0。
+- `tools/check_wizard.py`：6 项通过，0 项警告，0 项失败。
+- 包内 `META-INF/checksums.json`：20 个条目逐文件校验全部一致，失败 0；`manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（`2d049886950b8c42a05551c7624ef3f3`）；`META-INF` 3 项文件 `RSA-SHA256` 签名完整。
+
 ## [1.1.2] - 2026-12-29
 
 ### 变更

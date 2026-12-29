@@ -4,7 +4,7 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "卸载会先执行受控卸载命令：停止 HFish 进程、移除官方安装脚本写入的 crontab 守护项与 /etc/profile 中追加的行、解除 /usr/share/hfish 指向应用数据目录的软链。默认保留 HFish 数据与配置（数据库、日志、蜜罐配置），重新安装后可继续使用。"
+        "helpText": "卸载会先执行受控卸载命令：停止 HFish 进程、移除官方安装脚本写入的 crontab 守护项与 /etc/profile 中追加的行、解除 /usr/share/hfish 指向应用数据目录的软链。数据库、日志与蜜罐配置是否一并删除，由下方开关决定。"
       },
       {
         "type": "switch",

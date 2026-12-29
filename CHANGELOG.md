@@ -4,6 +4,21 @@
 
 本仓库含多个应用，版本条目标题形如 `[<应用标识> <版本>]`；`[1.2.6]` 及更早的条目均属应用 `zjhsql`。
 
+## [HFishLite 1.1.5] - 2026-12-29
+
+### 变更
+
+- `manifest.desc` 与应用介绍删除「不内置 HFish 程序文件」「可填本地安装包绝对路径离线安装」「卸载保留数据与配置」三处表述，改按实际行为描述：安装时按 CPU 架构从官方地址下载并执行官方安装命令，管理台与业务进程以专属低权限用户 `HFishLite` 运行，监听地址可选自动（全部网卡）/ 网卡 IPv4 / 手动填写。
+- 「监听地址」下拉的本机网卡候选统一由安装、升级、保存设置、启动四个时点后端注入；新增设备端自检脚本 `app/scripts/hfish_net_check.sh`（`PASS` / `WARN` / `FAIL` 逐项输出、支持 `--json`、日志 `net-check.log`）。
+- 新增打包前自检 `tools/check_wizard.py`，校验四个向导文件与 `manifest` 的结构、字段类型、`tips` 非空与版本号一致性。
+- 卸载确认页提示拆短，删除「默认保留数据」承诺，保留或删除由开关决定；网络监听步骤重复提示合并精简；全部 `switch` 保持平台默认渲染（胶囊开关、文字在左、开关在右），未改用 `checkbox`，向导 JSON 未新增不受支持的布局字段。
+- 新增安装包 `HFishLite/HFishLite1.1.5.fpk`（135,925 字节，SHA256 `3d908b9d6dbaebaf00d34758ee99feb707364c8b7ef49c590d3f8fad2a242c59`）；`fnpack.json` 的 `apps.HFishLite.releases` 新增 `1.1.5`，`desc` 与 manifest 同步；根 README 应用总表版本更新为 1.1.5、「目录结构」补充 1.1.5 当前包与历史包并补 `src/tools/`；`preview_urls` 与预览图同步为 1.1.5（替换 `preview_1_network.png`，新增 `preview_2_uninstall.png`）；`HFishLite/README.md`、`HFishLite/CHANGELOG.md` 同步 1.1.5。
+
+### 验证
+
+- 生命周期脚本 `bash -n`：13 个脚本通过，失败 0；`tools/check_wizard.py` 6 项通过，0 警告 0 失败。
+- 包内 `META-INF/checksums.json`：20 个条目全部一致，失败 0；`manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（`2d049886950b8c42a05551c7624ef3f3`）；`META-INF` 3 项文件 `RSA-SHA256` 签名完整。
+
 ## [HFishLite 1.1.2] - 2026-12-29
 
 ### 变更
