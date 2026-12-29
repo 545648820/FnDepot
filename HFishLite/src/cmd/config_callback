@@ -109,7 +109,7 @@ ipv6="$(hfish_opt_ipv6)"
 if ! bind="$(hfish_opt_bind)"; then
     # hfish_opt_bind 内部调用 hfish_validate_bind，失败原因放在 HFISH_BIND_ERROR
     why="${HFISH_BIND_ERROR:-地址格式不合法}"
-    hfish_fail "监听地址不合法：'${wizard_bind_addr:-<空>}'（原因：${why}）。请选择「自动（全部网卡）」、本机网卡的 IPv4 地址（如 192.168.1.10）或「仅本机 127.0.0.1」；只支持 IPv4，且不要填写端口，端口由应用固定为 ${HFISH_WEB_PORT}/${HFISH_API_PORT}。"
+    hfish_fail "监听地址不合法：'${wizard_bind_addr:-<空>}'（原因：${why}）。请选择「自动（全部网卡）」或本机网卡的 IPv4 地址（如 192.168.1.10，也可选「手动填写网卡地址...」后填 127.0.0.1 实现仅本机访问）；只支持 IPv4，且不要填写端口，端口由应用固定为 ${HFISH_WEB_PORT}/${HFISH_API_PORT}。"
     exit 1
 fi
 # 1.0.9：所选网卡地址必须真实存在于本机。保存时就回退而不是写出一个注定监听失败的

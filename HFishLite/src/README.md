@@ -21,17 +21,17 @@ AIGC:
 
 - 工程根目录：`HFishLite/src`
 - 应用标识：`HFishLite`（`appname`），显示名：`HFish 蜜罐（轻量版）`
-- 版本：`1.1.0`（按「满 9 进 1」规范化版本号：每段只允许一位数字，`1.0.9` 之后为 `1.1.0`，不再使用 `1.0.10`/`1.0.11` 这类两位段位；内容与 `1.0.11` 完全一致——删除「监听地址」下拉的 `127.0.0.1（仅本机访问）` 候选、精简 `desc` 与更新说明、向导各字段补 `tips`、安装须知精简到 300 字以内，详见 0.10 节；`1.0.11`（精简说明文案：同上四项改动，安装须知由 863 字压到 300 字以内，删除实现层描述）；`1.0.10`（精简下拉选项、应用介绍与向导引导：①「应用设置 → 运行设置」的「监听地址」下拉删除「127.0.0.1（仅本机访问）」候选，现为「自动（全部网卡）」+ 本机各网卡 IPv4（安装/升级/保存/启动时注入）+「手动填写网卡地址…」，`wizard/config` 静态选项与两份 `common.sh` 的 `hfish_write_bind_options` 注入脚本同步移除该项，涉及静态候选的日志/注释改为「自动 / 手动填写」，`hfish_validate_bind` 等后端校验逻辑不变（手动填写仍接受合法 IPv4，含 `127.0.0.1`）；②精简 `manifest`：`desc` 压缩到 300 字以内（只讲用途、按架构联网获取官方包、低权限运行、管理台默认监听全部网卡可在应用设置选网卡、端口 4433/4434、低端口蜜罐预期、卸载保留数据），`changelog` 只保留 1.0.10 一条并删除全部历史条目；③安装与升级向导每个参数字段补齐 `tips` 引导（用途、默认值含义、留空/填错后果，见第 8 章）；`1.0.9`（精简「运行设置」页面文案并把监听地址改为网卡下拉：①页面只保留功能说明与填写要求，管理台端口说明与低端口蜜罐说明合并为一条，文案由约 640 字压缩到约 200 字；②监听地址由输入框改为 `select`，默认「自动（全部网卡）」，另含「仅本机 127.0.0.1」、本机各网卡 IPv4（带网卡名）与「手动填写网卡地址…」兜底项，候选在安装/升级/保存/启动时注入刷新，注入失败退回静态候选 + 手动填写、不阻断流程；③后端联动：`web_addr` 按选择写 `"<IP>:4433"` 或 `":4433"`，`api_addr` 恒 `":4434"`，落盘校验与 `preflight` 按 key 分别校验，绑定具体网卡时只要求 IPv4 就绪；④启动时若所选网卡地址已不在本机，自动回退「自动」并记录 `bind heal` 日志（见 4.2）；`1.0.8`（修复内置节点长期离线 + 低端口蜜罐口径更正：①监听地址统一写 host 留空的 `":4433"`/`":4434"`（IPv6 关闭分支也不再写 `0.0.0.0:端口`，见 4.2），`preflight` 增加 host 段必须为空的硬校验；②新增内置节点上报地址自愈 `hfish_heal_node_server_addr`，安装/升级/启动三条路径自动把 `clients.server_addr` 从 `https://127.0.10.0.0.0:4434` 纠正为 `https://127.0.0.1:4434`，多级兜底并留日志（见 4.2.1）；③`Tomcat(80)`、`TCP(135)` 蜜罐保持启用不改功能，明确「非 root 无法绑定 1024 以下端口，控制台显示『蜜罐部分离线』属预期」（见 4.3）；`1.0.7`（精简「应用设置 → 运行设置 → 网络监听」页面的选项文案：删除「启用 IPv6 监听」后的「（默认关闭；开启后 IPv4 与 IPv6 均可访问，建议仅在受控内网开启）」与「监听地址」后的「（可选，留空或 0.0.0.0 表示全部网卡；可填单个 IPv4 地址限定网卡）」两段括号提示，选项主标题保留为「启用 IPv6 监听」「监听地址」；开关与输入框的字段名、默认值、校验规则、页面提示说明与功能逻辑均未改动，IPv6 双栈行为与监听地址校验与 1.0.6 一致；`1.0.6`（修复开启 IPv6 监听后应用无法启用：1.0.5 及以前开启 IPv6 时把 `config.toml` 写成 `web_addr = ":::4433"`/`api_addr = ":::4434"`——IPv6 通配 `::` 与端口直接相连、缺中括号，Go `net.Listen` 以 `too many colons in address` 直接拒绝，HFish 不监听端口，平台 120 秒健康检查超时后回滚；1.0.6 改为 Go 双栈合法写法（host 留空的 `":4433"`/`":4434"`，与官方 `config.init.toml` 一致），关闭 IPv6 时仍写 `0.0.0.0`，并新增监听地址严格校验、启动前 `preflight` 地址校验与 IPv4/IPv6 协议族双重就绪判定、失败时把实际地址与 `bindv6only`/`config.toml`/主程序日志尾部写入 `install-debug.log`；`1.0.5`（修复应用启用（`init`）阶段启动失败并回滚：设备实测主程序每 5 秒输出 `[WARN] service.go:99: not found version dir[/vol1/@appdata/HFishLite/hfish/3.3.7]`，而实际部署目录是 `hfish/3.3.6`，4433 始终未监听后被平台超时回滚；1.0.5 改为按实际部署动态解析版本目录、启动前对齐版本状态并同步顶层启动二进制、隔离 `/usr/share/hfish` 实体残留、失败时把主程序日志尾部与关键判断写入 `install-debug.log`；`1.0.4`（修复安装阶段 `installer.acquire_package` 退出码 1 无法定位原因：把获取官方安装包的每个失败分支细化为可区分的原因分类，补齐 curl/wget 退出码、HTTP 状态码、解析地址、已下载字节、剩余空间与耗时等诊断字段，增加「curl 失败回退 wget、主源失败回退备用源」双通道回退并让离线包 `wizard_package_path` 参与兜底；`1.0.3` 修复安装前检查阶段报"应用包内缺少 scripts/common.sh，无法执行安装前检查"，统一 8 个生命周期脚本的公共脚本定位逻辑并随包附带 `cmd/_shared/common.sh`；`1.0.2` 修复安装阶段被 HFish 官方 `install.sh` 误杀导致"执行脚本出错且原因未知"，并把 manifest 收敛到低版本系统可安装；`1.0.1` 为按审核意见整改的版本；`1.0.0` 为提交审核的初版）
+- 版本：`1.1.2`（自 `1.1.1` 按「满 9 进 1」递增：仅调整安装向导「安装包来源」页三条引导文案——①「HFish 版本号」提示改为说明「下载包名按 `hfish-<版本号>-linux-<架构>.tgz` 拼接」，保留默认 `3.3.6` 为已验证适配版本，明确只填三段数字、不带 v 前缀或后缀；②「官方下载地址前缀」提示明确按「前缀/包名」拼接下载地址、只写到目录层级、不带文件名或结尾斜杠，不可达时自动切换官方备用源；③「本地安装包路径」提示参考应用中心「手动安装」口径，写明手动安装只能选择 FPK 本身、选不到约 118MB 的官方包，须先用「文件管理」上传到 NAS 再粘贴绝对路径，并注明架构匹配（x86_64 用 amd64，aarch64 用 arm64）与留空、路径不存在或不可读时自动联网下载；字段、`rules`、`initValue` 与后端脚本均未改动，`manifest` 仅 `version` / `changelog` 变化后重新签名）；历史：`1.1.1`（安装向导与运行设置优化：①「安装包来源」精简全部字段说明并删除 `wizard_sha256` 字段，安装包完整性改由体积、可解压、目录结构与官方 HTTPS 通道校验，`hfish_install.sh` 的 `verify_sha256` 与调用、两份 `common.sh` 的诊断日志同步去掉该字段，删除后不报错、不阻断安装；②`wizard_package_path` 支持粘贴 NAS / 手机 / 电脑上传后的文件绝对路径，自动容错首尾空格、外层引号与 `file://` 前缀，填成目录时按版本与架构自动取名，路径无效或文件缺失回退联网下载（官方字段规范无文件浏览控件，tips 已写明先上传再粘贴路径）；③安装向导新增「网络监听」步骤（`wizard_enable_ipv6` / `wizard_bind_addr` / `wizard_bind_custom`），安装回调新增 `hfish_apply_wizard_network` 把选择写入初始 `config.toml` 并持久化监听策略，安装后仍可在「应用设置 → 网络监听」修改；④`wizard_bind_custom` 仅在 `wizard_bind_addr=custom` 时生效，其余取值在 `hfish_opt_bind` 中被明确忽略并记日志，`config_callback` 的报错文案同步移除已删除的 `127.0.0.1` 静态候选提法（官方规范既无文件浏览控件也无条件显示属性，依据与替代实现见第 8 章）；⑤升级向导同步精简说明并删除 `wizard_sha256`；历史：`1.1.0`（按「满 9 进 1」规范化版本号：每段只允许一位数字，`1.0.9` 之后为 `1.1.0`，不再使用 `1.0.10`/`1.0.11` 这类两位段位；内容与 `1.0.11` 完全一致——删除「监听地址」下拉的 `127.0.0.1（仅本机访问）` 候选、精简 `desc` 与更新说明、向导各字段补 `tips`、安装须知精简到 300 字以内，详见 0.10 节；`1.0.11`（精简说明文案：同上四项改动，安装须知由 863 字压到 300 字以内，删除实现层描述）；`1.0.10`（精简下拉选项、应用介绍与向导引导：①「应用设置 → 运行设置」的「监听地址」下拉删除「127.0.0.1（仅本机访问）」候选，现为「自动（全部网卡）」+ 本机各网卡 IPv4（安装/升级/保存/启动时注入）+「手动填写网卡地址…」，`wizard/config` 静态选项与两份 `common.sh` 的 `hfish_write_bind_options` 注入脚本同步移除该项，涉及静态候选的日志/注释改为「自动 / 手动填写」，`hfish_validate_bind` 等后端校验逻辑不变（手动填写仍接受合法 IPv4，含 `127.0.0.1`）；②精简 `manifest`：`desc` 压缩到 300 字以内（只讲用途、按架构联网获取官方包、低权限运行、管理台默认监听全部网卡可在应用设置选网卡、端口 4433/4434、低端口蜜罐预期、卸载保留数据），`changelog` 只保留 1.0.10 一条并删除全部历史条目；③安装与升级向导每个参数字段补齐 `tips` 引导（用途、默认值含义、留空/填错后果，见第 8 章）；`1.0.9`（精简「运行设置」页面文案并把监听地址改为网卡下拉：①页面只保留功能说明与填写要求，管理台端口说明与低端口蜜罐说明合并为一条，文案由约 640 字压缩到约 200 字；②监听地址由输入框改为 `select`，默认「自动（全部网卡）」，另含「仅本机 127.0.0.1」、本机各网卡 IPv4（带网卡名）与「手动填写网卡地址…」兜底项，候选在安装/升级/保存/启动时注入刷新，注入失败退回静态候选 + 手动填写、不阻断流程；③后端联动：`web_addr` 按选择写 `"<IP>:4433"` 或 `":4433"`，`api_addr` 恒 `":4434"`，落盘校验与 `preflight` 按 key 分别校验，绑定具体网卡时只要求 IPv4 就绪；④启动时若所选网卡地址已不在本机，自动回退「自动」并记录 `bind heal` 日志（见 4.2）；`1.0.8`（修复内置节点长期离线 + 低端口蜜罐口径更正：①监听地址统一写 host 留空的 `":4433"`/`":4434"`（IPv6 关闭分支也不再写 `0.0.0.0:端口`，见 4.2），`preflight` 增加 host 段必须为空的硬校验；②新增内置节点上报地址自愈 `hfish_heal_node_server_addr`，安装/升级/启动三条路径自动把 `clients.server_addr` 从 `https://127.0.10.0.0.0:4434` 纠正为 `https://127.0.0.1:4434`，多级兜底并留日志（见 4.2.1）；③`Tomcat(80)`、`TCP(135)` 蜜罐保持启用不改功能，明确「非 root 无法绑定 1024 以下端口，控制台显示『蜜罐部分离线』属预期」（见 4.3）；`1.0.7`（精简「应用设置 → 运行设置 → 网络监听」页面的选项文案：删除「启用 IPv6 监听」后的「（默认关闭；开启后 IPv4 与 IPv6 均可访问，建议仅在受控内网开启）」与「监听地址」后的「（可选，留空或 0.0.0.0 表示全部网卡；可填单个 IPv4 地址限定网卡）」两段括号提示，选项主标题保留为「启用 IPv6 监听」「监听地址」；开关与输入框的字段名、默认值、校验规则、页面提示说明与功能逻辑均未改动，IPv6 双栈行为与监听地址校验与 1.0.6 一致；`1.0.6`（修复开启 IPv6 监听后应用无法启用：1.0.5 及以前开启 IPv6 时把 `config.toml` 写成 `web_addr = ":::4433"`/`api_addr = ":::4434"`——IPv6 通配 `::` 与端口直接相连、缺中括号，Go `net.Listen` 以 `too many colons in address` 直接拒绝，HFish 不监听端口，平台 120 秒健康检查超时后回滚；1.0.6 改为 Go 双栈合法写法（host 留空的 `":4433"`/`":4434"`，与官方 `config.init.toml` 一致），关闭 IPv6 时仍写 `0.0.0.0`，并新增监听地址严格校验、启动前 `preflight` 地址校验与 IPv4/IPv6 协议族双重就绪判定、失败时把实际地址与 `bindv6only`/`config.toml`/主程序日志尾部写入 `install-debug.log`；`1.0.5`（修复应用启用（`init`）阶段启动失败并回滚：设备实测主程序每 5 秒输出 `[WARN] service.go:99: not found version dir[/vol1/@appdata/HFishLite/hfish/3.3.7]`，而实际部署目录是 `hfish/3.3.6`，4433 始终未监听后被平台超时回滚；1.0.5 改为按实际部署动态解析版本目录、启动前对齐版本状态并同步顶层启动二进制、隔离 `/usr/share/hfish` 实体残留、失败时把主程序日志尾部与关键判断写入 `install-debug.log`；`1.0.4`（修复安装阶段 `installer.acquire_package` 退出码 1 无法定位原因：把获取官方安装包的每个失败分支细化为可区分的原因分类，补齐 curl/wget 退出码、HTTP 状态码、解析地址、已下载字节、剩余空间与耗时等诊断字段，增加「curl 失败回退 wget、主源失败回退备用源」双通道回退并让离线包 `wizard_package_path` 参与兜底；`1.0.3` 修复安装前检查阶段报"应用包内缺少 scripts/common.sh，无法执行安装前检查"，统一 8 个生命周期脚本的公共脚本定位逻辑并随包附带 `cmd/_shared/common.sh`；`1.0.2` 修复安装阶段被 HFish 官方 `install.sh` 误杀导致"执行脚本出错且原因未知"，并把 manifest 收敛到低版本系统可安装；`1.0.1` 为按审核意见整改的版本；`1.0.0` 为提交审核的初版）
 - 支持架构：`x86_64`（→ 官方 `linux-amd64` 包）、`aarch64`（→ 官方 `linux-arm64` 包）
-- 构建产物：`HFishLite/src\HFishLite1.1.0.fpk`（`fnpack build` 固定输出同名 `HFishLite.fpk`，构建后按版本号重命名，避免同名覆盖；上一版按归档规则保留为 `HFishLite_1.0.11_prev.fpk`，更早的 `HFishLite1.0.10.fpk` 保留为 `HFishLite_1.0.10_prev.fpk`）
+- 构建产物：`HFishLite/src\HFishLite1.1.2.fpk`（`fnpack build` 固定输出同名 `HFishLite.fpk`，构建后按版本号重命名，避免同名覆盖；上一版按归档规则保留为 `HFishLite_1.1.1_prev.fpk`，更早的 `HFishLite1.0.10.fpk` 保留为 `HFishLite_1.0.10_prev.fpk`）
 
 ## 0.0 安装包命名规范（文件名携带版本号）
 
 | 事项 | 做法 | 位置 |
 | --- | --- | --- |
-| 产物同名覆盖、新旧包易混淆 | `fnpack build` 输出固定为 `HFishLite.fpk`（工具行为不可改），构建成功后立即重命名为 `HFishLite<版本>.fpk`，当前版本产物为 `HFishLite1.1.0.fpk`；目录中不再保留同版本号的第二份包 | 构建流程、第 13 节 |
-| 应用中心识别版本 | 依赖 `manifest` 的 `version` 字段（当前 `1.1.0`）与 `changelog`，不改动业务内容即可区分包；升级/重装以 manifest 版本为准 | `manifest` |
-| 回滚包 | 仅保留不同版本的旧包（`HFishLite_1.0.0_prev.fpk`、`HFishLite_1.0.1_prev.fpk`、`HFishLite_1.0.2_prev.fpk`、`HFishLite_1.0.3_prev.fpk`、`HFishLite_1.0.4_prev.fpk`、`HFishLite_1.0.5_prev.fpk`、`HFishLite_1.0.6_prev.fpk`、`HFishLite_1.0.7_prev.fpk`、`HFishLite_1.0.8_prev.fpk`、`HFishLite_1.0.9_prev.fpk`），同版本历史构建不作为回滚包留存 | 工程根目录 |
+| 产物同名覆盖、新旧包易混淆 | `fnpack build` 输出固定为 `HFishLite.fpk`（工具行为不可改），构建成功后立即重命名为 `HFishLite<版本>.fpk`，当前版本产物为 `HFishLite1.1.2.fpk`；目录中不再保留同版本号的第二份包 | 构建流程、第 13 节 |
+| 应用中心识别版本 | 依赖 `manifest` 的 `version` 字段（当前 `1.1.2`）与 `changelog`，不改动业务内容即可区分包；升级/重装以 manifest 版本为准 | `manifest` |
+| 回滚包 | 仅保留不同版本的旧包（`HFishLite_1.0.0_prev.fpk`、`HFishLite_1.0.1_prev.fpk`、`HFishLite_1.0.2_prev.fpk`、`HFishLite_1.0.3_prev.fpk`、`HFishLite_1.0.4_prev.fpk`、`HFishLite_1.0.5_prev.fpk`、`HFishLite_1.0.6_prev.fpk`、`HFishLite_1.0.7_prev.fpk`、`HFishLite_1.0.8_prev.fpk`、`HFishLite_1.0.9_prev.fpk`、`HFishLite_1.1.1_prev.fpk`），同版本历史构建不作为回滚包留存 | 工程根目录 |
 | 版本号取值依据 | 飞牛官方 Manifest 文档只给出三段式示例（`1.0.0`、`2.1.3-beta`），**未声明支持四段**（`1.0.3.1` 之类），故保持三段式 `1.0.6`，不引入文档未支持的格式 | 第 3.2 节 |
 
 **功能说明**：本次 1.0.7 只改动 `wizard/config` 中两个选项的 `label` 文案——删除「启用 IPv6 监听」后的括号提示与「监听地址」后的括号说明，保留纯标题；两个 item 的 `field` / `type` / `initValue` / `rules`、页面两条 `tips` 说明、`cmd/config_callback` / `app/scripts/common.sh` / `cmd/main` 的监听逻辑全部未改动，IPv6 双栈写法与监听地址校验行为与 1.0.6 完全一致；同步 `manifest` 的 `version` 与 `changelog`、本 `README.md`。
@@ -56,7 +56,7 @@ AIGC:
 
 **④ 效果图**：三张 1.1.0 效果图（运行设置 / 应用介绍 / 安装向导）仅把界面内版本标注改为 `1.1.0`，布局、配色、文案与 `1.0.11` 一致。
 
-**出包**：`fnpack build` 输出 `HFishLite.fpk` 后重命名为 `HFishLite1.1.0.fpk`；签名后不再改包体。
+**出包**：`fnpack build` 输出 `HFishLite.fpk` 后重命名为 `HFishLite1.1.2.fpk`；签名后不再改包体。
 
 ## 0.9 1.0.10 变更要点（删除 127.0.0.1 候选 + 精简 manifest + 向导参数引导）
 
@@ -66,7 +66,7 @@ AIGC:
 
 **② manifest 精简**：`version=1.0.10`；`desc` 由多条实现细节压缩到 300 字以内，只保留用途（轻量封装 HFish 管理端）、按 CPU 架构联网获取官方安装包、`HFishLite` 低权限运行、管理台 4433 / 节点通信 4434、默认监听全部网卡且可在应用设置里选网卡、低端口蜜罐显示「蜜罐部分离线」属预期、卸载保留数据与配置；`changelog` 删除 1.0.9 及更早的全部历史条目，只保留 1.0.10 一条，说明本次三项改动。
 
-**③ 向导引导**：`wizard/install`（`wizard_hfish_version`、`wizard_download_base`、`wizard_package_path`、`wizard_sha256`）与 `wizard/upgrade`（`wizard_hfish_version`、`wizard_package_path`、`wizard_sha256`）每个字段后各补一条 `tips`，写明该项用途、默认值含义、正则限制与留空/填错的后果（下载 404、`SHA256_MISMATCH`、`LOCAL_PATH_INVALID`、架构不匹配等），措辞与脚本实际行为对齐；`wizard/config` 原有 3 条引导保持不变。
+**③ 向导引导**：`wizard/install`（`wizard_hfish_version`、`wizard_download_base`、`wizard_package_path`，以及 1.1.1 新增的「网络监听」步骤 `wizard_enable_ipv6`/`wizard_bind_addr`/`wizard_bind_custom`）与 `wizard/upgrade`（`wizard_hfish_version`、`wizard_package_path`）每个字段后各留一条简短 `tips`，写明用途、默认值含义、留空/填错的后果（下载 404、`LOCAL_PATH_INVALID`、架构不匹配等），措辞与脚本实际行为对齐；1.1.1 起删除 `wizard_sha256` 及其 `SHA256_MISMATCH` 相关说明。
 
 **出包**：`HFishLite1.0.9.fpk` 归档为 `HFishLite_1.0.9_prev.fpk`（不覆盖、不删除），新包 `HFishLite1.0.10.fpk`。
 
@@ -449,7 +449,7 @@ disable_authorization_path = true
    - 架构映射：`x86_64/amd64/x64 → linux-amd64`，`aarch64/arm64 → linux-arm64`；
    - 下载地址：`${wizard_download_base}/hfish-${wizard_hfish_version}-linux-${arch}.tgz`，默认基址 `https://hfish.cn-bj.ufileos.com`，默认版本 `3.3.6`；
    - 若填写 `wizard_package_path`（绝对路径），直接使用本地包，不联网；
-   - 填写 `wizard_sha256` 时强制校验，不匹配立即中止并删除文件；
+   - 1.1.1 起不再提供 `wizard_sha256` 字段：安装包完整性由体积、可解压、目录结构、ELF 架构与官方 HTTPS 通道保证，避免用户填错哈希反而阻断安装；
    - 包体积下限 50MB（官方包约 118MB），并校验包内含 `install.sh`、含唯一顶层目录、`server` 二进制 ELF `e_machine` 与系统架构一致（x86_64=62、aarch64=183）。
 3. **执行官方安装命令**：解压到 `${TRIM_PKGVAR}/hfish`，**先**按当前监听策略生成/校准 `config.toml`（默认仅 IPv4），避免官方 `install.sh` 首次拉起时出现 `[::]` 通配监听；然后删除旧顶层 `hfish` 二进制以确保装载本次版本，在数据目录内执行 `bash ./install.sh`。
 4. **回收官方脚本副作用**：
@@ -506,8 +506,8 @@ disable_authorization_path = true
 | `wizard/install` | `wizard_hfish_version` | text | `3.3.6` | 目标 HFish 版本，正则限制 `x.y.z`；**1.0.10 起字段后附 tips**：用于拼接包名与下载地址、默认值为已验证版本、填成官方不存在版本的后果 |
 | | `wizard_download_base` | text | `https://hfish.cn-bj.ufileos.com` | 官方分发地址前缀；**附 tips**：拼接规则、必填与格式要求、不可达时的多源回退链与日志位置 |
 | | `wizard_package_path` | text | 空 | 本地官方安装包绝对路径，填写后不联网；**附 tips**：留空含义、必须绝对路径且禁止 `../`、缺失/校验不过时回退联网、架构匹配要求 |
-| | `wizard_sha256` | text | 空 | 安装包 SHA256，64 位十六进制或留空；**附 tips**：校验时机、`SHA256_MISMATCH` 后果、如何用 `sha256sum` 取值、留空含义 |
-| `wizard/upgrade` | `wizard_hfish_version` / `wizard_package_path` / `wizard_sha256` | text | 同上 | 升级时重新获取并覆盖程序文件；**三个字段各附 tips**（含回退低版本的兼容性提示） |
+| | （1.1.1 已删除）`wizard_sha256` | — | — | 原「安装包 SHA256」字段与说明整体移除，后端 `verify_sha256` 与两份 `common.sh` 的日志依赖同步删除 |
+| `wizard/upgrade` | `wizard_hfish_version` / `wizard_package_path` | text | 同上 | 升级时重新获取并覆盖程序文件；**两个字段各附简短 tips**（含回退低版本的兼容性提示），1.1.1 起无 `wizard_sha256` |
 | `wizard/uninstall` | `wizard_purge_data` | switch | `"false"` | 卸载时是否删除数据与配置 |
 | `wizard/config` | `wizard_enable_ipv6` | switch | `"false"` | 是否启用 IPv6 监听，默认关闭 |
 | | `wizard_bind_addr` | select | `auto` | 监听地址：`auto` = 自动（全部网卡）、`<IP>` = 本机某块网卡（运行时注入）、`custom` = 手动填写；**1.0.10 起不再有 `127.0.0.1` 候选** |
@@ -515,6 +515,17 @@ disable_authorization_path = true
 | | tips | tips | — | 说明 manifest 只检测 4433、4434 由 HFish 自身监听需自行放行、低版本不检测 4434 占用、默认仅 IPv4、低端口蜜罐默认不启用、主程序无 setcap |
 
 说明：1.0.10 起 `wizard/install` 与 `wizard/upgrade` 的每个参数字段后都紧跟一条 `tips`，`wizard/config` 保留原有 3 条引导；`tips` 项按飞牛向导规范只使用 `type` + `helpText`（不带 `field`/`initValue`），否则 `fnpack build` 会报向导内容校验失败；`switch` 的 `initValue` 使用字符串 `"false"`，脚本中按 `case` 判断字符串真值。
+
+### 8.1 1.1.1 规范核实结论：文件浏览选择与条件显示（依据 event_id 44 官方文档与本地留档）
+
+| 需求 | 官方规范是否支持 | 依据 | 最接近的可行实现 |
+| --- | --- | --- | --- |
+| 安装路径「浏览选择」文件/目录（覆盖 NAS 与手机/电脑上传的文件） | **不支持** | 官方 `wizard` 字段类型只有 `text` / `password` / `radio` / `checkbox` / `select` / `switch` / `tips`，字段属性只有 `stepTitle` / `items` / `field` / `type` / `label` / `initValue` / `options` / `rules` / `helpText`，`rules` 仅 `required` / min-max / `len` / `pattern`；全文无 `file` / `dir` / `path` / `browse` / `upload` 之类控件。`manifest.disable_authorization_path` 只是应用设置页的授权目录显示开关，不是安装向导的文件选择项 | 保持 `text` 输入框并在 `tips` 说明「先用文件管理上传到 NAS（手机/电脑可经网页或共享上传），再粘贴绝对路径」；`hfish_install.sh` 的 `resolve_local_package()` 容错首尾空格、外层引号、`file://` 前缀与 `~/`，填成目录时按版本与架构自动取名，路径无效或文件缺失则回退联网下载 |
+| 「手动填写网卡地址」按 `wizard_bind_addr` 取值条件显示/隐藏 | **不支持** | 同一份字段规范没有 `dependsOn` / `showWhen` / `visibleWhen` / `hidden` / `disabled` 等联动属性，控件无法依据其它字段取值渲染（`hfish_inject_bind_options` 也只能改写 `options` 静态候选） | 字段常驻显示，`label` 与 `tips` 明写「仅在选择『手动填写网卡地址...』时生效」；`hfish_opt_bind` 在非 `custom` 取值时忽略手填内容并记日志，`config_callback` 命中不在本机的地址时回退「自动」并清空手填，行为与提示保持一致 |
+| 网卡下拉动态枚举 | **不支持**（页面加载时无法枚举网卡） | 同上，`select.options` 只是静态列表 | 沿用 1.0.9 方案：安装 / 升级 / 保存 / 启动时由 `hfish_write_bind_options` 把本机 IPv4（带网卡名）写入运行时副本 |
+
+> 结论：1.1.1 的三项改造中，「删除 SHA256 字段」「安装时提供网络监听设置」可完全按规范实现；「浏览选择」与「真正的条件隐藏」官方规范不支持，已按上表给出最接近的可行实现，界面效果图不绘制不存在的浏览按钮与隐藏效果。
+
 
 ## 9. 与项目知识库的核对结论（飞牛fnOS开发者文档 event_id 44、飞牛审核要求 event_id 46、HFish部署 event_id 45）
 
@@ -534,7 +545,7 @@ disable_authorization_path = true
 | 进程识别漏洞导致 root 残留 / 假“已运行” | **已整改**：按 `/proc/<pid>/exe` realpath 判定，覆盖 `/usr/share/hfish` 软链 | 生命周期与卸载脚本共用同一判据，PID 文件须通过 exe 校验（详见 4.4） |
 | `config/privilege` 仍为 `run-as: root` | **保留（折中，遗留风险）** | 飞牛规范建议长期服务使用 `run-as=package`；但 HFish 官方 `install.sh` 硬编码 `/usr/share/hfish`，需 root 才能在包用户无权限的系统路径下创建并写入、写 `/etc/profile` 与 crontab，改为 `package` 会导致安装失败。故 root 仅保留为“一次性系统集成”身份，业务进程已降权到 `HFishLite`。若审核仍不接受，需改为随包分发官方 tgz 并放弃官方 `install.sh`（自研部署），工作量较大 |
 | 管理台/API 与蜜罐端口仍为同一进程 | **部分整改（遗留风险）** | 三者已不再是 root，但仍是同一个 `HFishLite` 进程监听。闭源二进制无法拆分 HFish 内部线程结构，真正的“最小权限 helper”需 HFish 上游改造；本版本用“低端口默认不启用 + 移除 setcap”把高风险面收到 1024 以上端口 |
-| 安装阶段联网下载并执行官方脚本 | 保留（向导可完全离线） | `wizard_package_path` 填本地包即不联网；`wizard_sha256` 可强制校验；下载后做体积、结构、ELF 架构二次校验 |
+| 安装阶段联网下载并执行官方脚本 | 保留（向导可完全离线） | `wizard_package_path` 填本地包即不联网；下载或本地包均做体积、结构、ELF 架构二次校验（1.1.1 起不再做哈希校验） |
 | 修改 `/etc/profile`、crontab | 官方 `install.sh` 写入，应用负责回收 | 安装后删除指向本应用数据目录的 crontab 行；仅当安装前不存在 `unset MAILCHECK` 时才撤销该行（带备份）；卸载时再次回收 |
 | 数据目录与共享目录 | 不使用共享目录（`config/resource` 为空） | HFish 数据仅位于 `${TRIM_PKGVAR}/hfish`，通过 `/usr/share/hfish` 软链访问，不写入其它 NAS 数据 |
 
@@ -788,7 +799,7 @@ cd HFishLite/src
 & fnpack build          # 输出 HFishLite.fpk
 ```
 
-- `fnpack build` 固定输出 `HFishLite.fpk` 并覆盖同名文件，发布前重命名为 `HFishLite<版本>.fpk`（如 `HFishLite1.1.0.fpk`），目录中不保留同版本号的第二份包。
+- `fnpack build` 固定输出 `HFishLite.fpk` 并覆盖同名文件，发布前重命名为 `HFishLite<版本>.fpk`（如 `HFishLite1.1.2.fpk`），目录中不保留同版本号的第二份包。
 - 签名后不得再修改包内文件；改动应用内容必须重新 `fnpack build`。
 - `--nosign` 仅用于本地调试，不能用于提交审核。
 - 版本升级时需同步修改 `manifest` 的 `version` 与 `changelog`；1.0.10 起 `changelog` 只保留当前版本一条（历史条目不累积），`desc` 控制在 300 字以内。

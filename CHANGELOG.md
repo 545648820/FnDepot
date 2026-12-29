@@ -4,6 +4,20 @@
 
 本仓库含多个应用，版本条目标题形如 `[<应用标识> <版本>]`；`[1.2.6]` 及更早的条目均属应用 `zjhsql`。
 
+## [HFishLite 1.1.2] - 2026-12-29
+
+### 变更
+
+- 安装向导「安装包来源」页三条引导文案按应用中心「手动安装」口径重写，字段、`rules`、`initValue` 与后端脚本均未改动：「HFish 版本号」提示说明包名按 `hfish-<版本号>-linux-<架构>.tgz` 拼接、只填三段数字；「官方下载地址前缀」提示明确按「前缀/包名」拼接、只写到目录层级；「本地安装包路径」提示说明手动安装只能选 FPK 本身、须先用「文件管理」上传官方包到 NAS 再粘贴绝对路径，并注明架构匹配与留空/路径无效时自动联网下载。
+- 累积包含未单独发布的 1.1.1 改动：删除 `wizard_sha256` 字段与相关哈希校验（改由体积、可解压、目录结构、ELF 架构与官方 HTTPS 通道校验）、`wizard_package_path` 路径容错（首尾空格、外层引号、`file://`）、安装向导新增「网络监听」步骤（`wizard_enable_ipv6` / `wizard_bind_addr` / `wizard_bind_custom`，安装回调 `hfish_apply_wizard_network` 落盘并持久化）、`wizard_bind_custom` 仅在 `custom` 时生效、升级向导同步精简。
+- 新增安装包 `HFishLite/HFishLite1.1.2.fpk`（134,132 字节，SHA256 `811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2`）；`fnpack.json` 的 `apps.HFishLite.releases` 新增 `1.1.2`（`packages.all` 指向该包，size / sha256 与实际文件一致），`1.1.0`、`1.0.9` 条目与其包文件保留不动；`HFishLite/src` 源码同步为 1.1.2 工程。
+- README 应用总表 HFishLite 版本更新为 1.1.2，「目录结构」补充 1.1.2 当前包与历史包；`HFishLite/README.md` 当前版本、下载表、测试状态、校验信息同步为 1.1.2，`HFishLite/CHANGELOG.md` 顶部新增 1.1.2 与 1.1.1 条目。本版本同时打 `v1.1.2` tag 并创建 GitHub Release（Latest），上传 `HFishLite1.1.2.fpk` 资产。
+
+### 验证
+
+- 生命周期脚本 `bash -n`：13 个脚本通过，失败 0。
+- 包结构与内容核验：116 项通过，失败 0；与 1.1.1 归档包对比仅 `wizard/install` 三行 `helpText` 不同；`manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（`4ff5772cc0bf5917392dd0813b57eeb3`）；`META-INF` 3 项文件 `RSA-SHA256` 签名完整。
+
 ## [HFishLite 1.1.0] - 2026-12-29
 
 ### 变更

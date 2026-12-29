@@ -68,7 +68,8 @@
 └── HFishLite/                     # 应用目录：HFish 蜜罐（轻量版）
     ├── README.md                  # 应用说明、运行设置字段与选项、版本历史、测试状态与校验
     ├── CHANGELOG.md               # 应用级变更记录
-    ├── HFishLite1.1.0.fpk         # 当前版本安装包（133,327 B，随仓库发布，同时作为 Release v1.1.0 资产）
+    ├── HFishLite1.1.2.fpk         # 当前版本安装包（134,132 B，随仓库发布，同时作为 Release v1.1.2 资产）
+    ├── HFishLite1.1.0.fpk         # 历史版本安装包（133,327 B，同时作为 Release v1.1.0 资产）
     ├── HFishLite1.0.9.fpk         # 历史版本安装包（137,538 B，同时作为 Release v1.0.9 资产）
     ├── icon.png                   # 应用图标（256 × 256 PNG）
     ├── previews/                  # 预览图：PNG，单张 < 5 MB

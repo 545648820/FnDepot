@@ -265,9 +265,24 @@ hfish_download_engines() {
 # 但路径穿越/相对路径属配置错误，直接失败（避免读到非预期文件）。
 # 成功时 HFISH_LOCAL_PKG 为路径并返回 0；失败时 HFISH_LOCAL_MSG 写明原因并返回 1。
 resolve_local_package() {
-    local p="${wizard_package_path:-}"
+    local p="${wizard_package_path:-}" cand=""
     HFISH_LOCAL_PKG=""
     HFISH_LOCAL_MSG=""
+    # 1.1.1：平台安装向导未提供文件选择控件，用户多为从「文件管理」复制路径粘贴，
+    # 因此这里先做一次容错归一化（首尾空白、外层引号、file:// 前缀、~/ 简写），
+    # 再按绝对路径严格校验，既方便粘贴又不放宽安全检查。
+    p="$(printf '%s' "${p}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    case "${p}" in
+        \"*\") p="${p#\"}"; p="${p%\"}" ;;
+        \'*\') p="${p#\'}"; p="${p%\'}" ;;
+    esac
+    case "${p}" in
+        file://*) p="${p#file://}" ;;
+    esac
+    case "${p}" in
+        "~/"*) p="${HOME:-/root}/${p#\~/}" ;;
+    esac
+    p="$(printf '%s' "${p}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
     if [ -z "${p}" ]; then
         HFISH_LOCAL_MSG="向导未填写本地安装包路径（分类：LOCAL_NOT_CONFIGURED）"
         return 1
@@ -277,6 +292,17 @@ resolve_local_package() {
         /*) : ;;
         *) fail "本地安装包路径必须是绝对路径，例如 /vol1/1000/hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz（当前填写：${p}；分类：LOCAL_PATH_INVALID）" ;;
     esac
+    # 填成目录时自动在该目录下按版本与架构取名，省去手拼文件名（只认官方包名，不递归查找）
+    if [ -d "${p}" ]; then
+        cand="${p%/}/hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz"
+        if [ -f "${cand}" ]; then
+            hfish_log "本地安装包：向导填写的是目录 ${p}，已自动使用其中的 $(basename "${cand}")"
+            p="${cand}"
+        else
+            HFISH_LOCAL_MSG="本地安装包路径是目录，且其中没有 hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz：${p}（分类：LOCAL_DIR_WITHOUT_PACKAGE）"
+            return 1
+        fi
+    fi
     if [ ! -e "${p}" ]; then
         HFISH_LOCAL_MSG="本地安装包不存在：${p}（分类：LOCAL_NOT_FOUND）"
         return 1
@@ -507,19 +533,8 @@ verify_package() {
     return 0
 }
 
-verify_sha256() {
-    local file="$1" expect="${2:-}" actual
-    [ -z "${expect}" ] && return 0
-    command -v sha256sum >/dev/null 2>&1 \
-        || fail "系统缺少 sha256sum，无法校验安装包完整性（分类：SHA256_TOOL_MISSING）。请清空安装向导中的 wizard_sha256 后重试。"
-    actual="$(sha256sum "${file}" 2>/dev/null | awk '{print $1}')"
-    if [ "${actual}" != "${expect}" ]; then
-        # 不再删除已下载的安装包：多数情况是向导里填错了 SHA256，删掉 118MB 文件只会导致反复重下
-        fail "安装包 SHA256 校验失败（分类：SHA256_MISMATCH；期望 ${expect}，实际 ${actual}，文件保留在 ${file}）。请核对安装向导中的 wizard_sha256（留空表示不校验），或确认下载的版本与架构正确后重试。"
-    fi
-    hfish_log "sha256 verified: ${actual}"
-}
-
+# 1.1.1：安装向导已移除「安装包 SHA256」字段，安装流程不再做哈希比对。
+# 完整性仍由 verify_package（体积、可解压、根目录 install.sh、版本目录）与官方 HTTPS 通道保证。
 verify_binary_arch() {
     local file="$1" arch="$2" bytes machine size
     [ -f "${file}" ] || fail "安装包内缺少可执行文件：${file}，请确认版本与架构正确（分类：BINARY_MISSING）。"
@@ -790,7 +805,8 @@ main() {
 
     hfish_diag_begin "installer.acquire_package"
     acquire_package
-    verify_sha256 "${HFISH_PACKAGE}" "${wizard_sha256:-}"
+    # 1.1.1：安装向导已移除「安装包 SHA256」字段，此处不再做哈希比对，
+    # 包完整性由 acquire_package 内的 verify_package 与官方 HTTPS 通道保证。
     hfish_diag "acquire result: source=${HFISH_PACKAGE_SOURCE:-unknown} package=${HFISH_PACKAGE} bytes=$(wc -c < "${HFISH_PACKAGE}" 2>/dev/null | tr -d ' ') cost=$((SECONDS - HFISH_DL_START))s"
     hfish_diag_end 0
 

@@ -204,9 +204,9 @@ hfish_diag_env() {
         printf 'TRIM_SERVICE_PORT=%s -> web=%s api=%s\n' \
             "${TRIM_SERVICE_PORT:-<unset>}" "${HFISH_WEB_PORT}" "${HFISH_API_PORT}"
         printf 'HFISH_DATA_DIR=%s link=%s\n' "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}"
-        printf 'wizard: version=%s base=%s package_path=%s sha256=%s ipv6=%s bind=%s bind_custom=%s\n' \
+        printf 'wizard: version=%s base=%s package_path=%s ipv6=%s bind=%s bind_custom=%s\n' \
             "${wizard_hfish_version:-<empty>}" "${wizard_download_base:-<empty>}" \
-            "${wizard_package_path:-<empty>}" "${wizard_sha256:-<empty>}" \
+            "${wizard_package_path:-<empty>}" \
             "${wizard_enable_ipv6:-<empty>}" "${wizard_bind_addr:-<empty>}" "${wizard_bind_custom:-<empty>}"
         printf 'listen: expect_web=%s expect_api=%s families=%s bindv6only=%s ipv6_support=%s iface_ipv4=[%s]\n' \
             "$(hfish_web_listen_addr)" "$(hfish_api_listen_addr)" \
@@ -698,6 +698,17 @@ hfish_validate_bind() {
 # 校验失败返回 1，原因写入 HFISH_BIND_ERROR。
 hfish_opt_bind() {
     local v="${wizard_bind_addr:-}" normalized="" fb=""
+    # 1.1.1：「手动填写网卡地址」只在与它对应的选项（custom）下生效。
+    # 平台向导没有按字段取值做条件显示的属性，无法把该输入项真正隐藏，
+    # 因此统一在取值层忽略非 custom 时的手填内容，保证行为与界面提示一致。
+    case "${v}" in
+        custom|CUSTOM|Custom) : ;;
+        *)
+            if [ -n "${wizard_bind_custom:-}" ]; then
+                hfish_log "bind: 监听地址=${v:-<空>}，忽略手动填写的网卡地址 ${wizard_bind_custom}（仅「手动填写网卡地址...」时生效）"
+            fi
+            ;;
+    esac
     case "${v}" in
         custom|CUSTOM|Custom)
             v="${wizard_bind_custom:-}"
@@ -1240,6 +1251,49 @@ hfish_apply_listen_config() {
         fi
     else
         hfish_log "listen config applied: ipv6=off mode=ipv4(host-empty) web_addr=\"${web}\" api_addr=\"${api}\" note=host 留空时 Go 使用 IPv4 通配 0.0.0.0，内置节点上报地址按 https://127.0.0.1:${HFISH_API_PORT} 拼接"
+    fi
+    return 0
+}
+
+# ---------- 安装向导网络设置落盘（1.1.1） ----------
+# 安装向导「网络监听」步骤提供 wizard_enable_ipv6 / wizard_bind_addr / wizard_bind_custom 三个字段，
+# 安装阶段由 hfish_install.sh 的 ensure_config 首次写入 config.toml；本函数在安装回调里再显式复核一次，
+# 把选择持久化到状态文件并按当前配置重写 web_addr / api_addr，保证「安装时设置 = 初始配置」。
+# 任何失败只记日志不阻断安装：安装后仍可在「应用设置 → 网络监听」修改。
+# $1 = 调用场景（install/upgrade），仅用于日志。
+hfish_apply_wizard_network() {
+    local ctx="${1:-install}" ipv6="" bind="" why="" cfg="${HFISH_DATA_DIR}/config.toml" web_addr="" api_addr=""
+    [ -n "${wizard_enable_ipv6:-}${wizard_bind_addr:-}${wizard_bind_custom:-}" ] || return 0
+    ipv6="$(hfish_opt_ipv6)"
+    if ! bind="$(hfish_opt_bind)"; then
+        why="${HFISH_BIND_ERROR:-地址格式不合法}"
+        hfish_log "warn: ${ctx}: 向导监听地址不合法（'${wizard_bind_addr:-<空>}'：${why}），回退为「自动（全部网卡）」"
+        wizard_bind_addr="auto"
+        wizard_bind_custom=""
+        bind=""
+    elif [ -n "${bind}" ] && ! hfish_iface_has_addr "${bind}"; then
+        hfish_log "warn: ${ctx}: 向导监听地址 ${bind} 不在本机（可用：[$(hfish_iface_ipv4_list)]），回退为「自动（全部网卡）」"
+        wizard_bind_addr="auto"
+        wizard_bind_custom=""
+        bind=""
+    fi
+    hfish_state_set ipv6 "${ipv6}" || hfish_log "warn: ${ctx}: 写入监听策略（ipv6）失败"
+    hfish_state_set bind_addr "$([ -n "${bind}" ] && printf '%s' "${bind}" || printf '%s' "${HFISH_DEFAULT_BIND}")" \
+        || hfish_log "warn: ${ctx}: 写入监听策略（bind_addr）失败"
+    if [ ! -f "${cfg}" ]; then
+        hfish_log "${ctx}: config.toml 尚未生成，向导网络设置已记入状态（ipv6=${ipv6} bind=${bind}），首次生成配置时生效"
+        return 0
+    fi
+    if hfish_apply_listen_config; then
+        web_addr="$(hfish_web_listen_addr 2>/dev/null)"
+        api_addr="$(hfish_api_listen_addr 2>/dev/null)"
+        hfish_log "${ctx}: 向导网络设置已写入 ${cfg} ipv6=${ipv6} bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\""
+        printf '初始网络设置已按安装向导生效：IPv6 %s，监听地址 %s（web_addr = "%s"，api_addr = "%s"）。安装后可在「应用设置 → 网络监听」修改。\n' \
+            "$([ "${ipv6}" = "1" ] && printf '已开启' || printf '已关闭')" \
+            "$([ -n "${bind}" ] && printf '%s（仅该网卡）' "${bind}" || printf '自动（全部网卡）')" \
+            "${web_addr}" "${api_addr}"
+    else
+        hfish_log "warn: ${ctx}: 写入 ${cfg} 监听配置失败（数据目录权限？），安装继续，可在应用设置中重新保存监听设置"
     fi
     return 0
 }

@@ -2,6 +2,31 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.1.2] - 2026-12-29
+
+### 变更
+
+- 仅调整安装向导「安装包来源」页三条引导文案，字段、`rules`、`initValue` 与后端脚本均未改动：
+  - 「HFish 版本号」提示改为说明「下载包名按 `hfish-<版本号>-linux-<架构>.tgz` 拼接」，保留默认 `3.3.6` 为已验证适配版本，明确只填三段数字、不带 v 前缀或后缀，版本不存在会 404 且失败地址见 `install-debug.log`。
+  - 「官方下载地址前缀」提示明确按「前缀/包名」拼接下载地址、只写到目录层级、不带文件名或结尾斜杠，不可达时自动切换官方备用源，全部失败才中止。
+  - 「本地安装包路径」提示参考应用中心「手动安装」口径说明离线包准备方式——手动安装只能选择 FPK 本身、选不到这个约 118MB 的官方包，须先用「文件管理」把包上传到 NAS 再粘贴绝对路径，并注明架构匹配（`x86_64` 用 `amd64`，`aarch64` 用 `arm64`）与留空、路径不存在或不可读时自动联网下载。
+
+### 验证
+
+- 与 1.1.1 归档包逐文件对比：仅 `wizard/install` 三行 `helpText` 不同，字段对象完全一致；`app.tgz` 内 8 个脚本哈希全部一致。
+- 包结构与内容核验：116 项通过，失败 0；`manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（`4ff5772cc0bf5917392dd0813b57eeb3`）；`META-INF` 3 项文件 `RSA-SHA256` 签名完整。
+- 安装包 `HFishLite1.1.2.fpk`：134,132 字节，SHA256 `811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2`。
+
+## [1.1.1] - 2026-12-29
+
+### 变更
+
+- 「安装包来源」精简全部字段说明并删除 `wizard_sha256` 字段，安装包完整性改由体积、可解压、目录结构、ELF 架构与官方 HTTPS 通道校验（`hfish_install.sh` 的 `verify_sha256` 与两份 `common.sh` 的诊断日志同步去掉该字段，删除后不报错、不阻断安装）。
+- `wizard_package_path` 支持粘贴 NAS / 手机 / 电脑上传后的文件绝对路径，自动容错首尾空格、外层引号与 `file://` 前缀；填成目录时按版本与架构自动取名，路径无效或文件缺失回退联网下载。
+- 安装向导新增「网络监听」步骤（`wizard_enable_ipv6` / `wizard_bind_addr` / `wizard_bind_custom`），安装回调新增 `hfish_apply_wizard_network` 把选择写入初始 `config.toml` 并持久化监听策略，安装后仍可在「应用设置 → 网络监听」修改。
+- `wizard_bind_custom` 仅在 `wizard_bind_addr=custom` 时生效，其余取值在 `hfish_opt_bind` 中被明确忽略并记日志；`config_callback` 报错文案同步移除已删除的 `127.0.0.1` 静态候选提法。
+- 升级向导同步精简说明并删除 `wizard_sha256`。
+
 ## [1.1.0] - 2026-12-29
 
 ### 变更

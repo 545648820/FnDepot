@@ -135,11 +135,17 @@ EOF_TAIL
         fail "HFish 安装命令执行失败（阶段 installer，退出码 ${rc}），请查看诊断日志 ${HFISH_INSTALL_LOG} 与应用日志 ${HFISH_INFO_LOG}。"
     fi
 
-    # 网卡候选注入（1.0.9）：「运行设置 → 监听地址」下拉的候选来自 wizard/config 静态 options，
+    # 网卡候选注入：「运行设置 → 监听地址」下拉的候选来自 wizard/config 静态 options，
     # 控件不支持页面加载时枚举网卡，因此安装完成时把本机当前 IPv4（带网卡名）写进运行时可写副本。
-    # 失败只记日志，不阻断安装；页面会退回静态候选（自动 / 127.0.0.1 / 手动填写）。
+    # 失败只记日志，不阻断安装；页面会退回静态候选（自动 / 手动填写）。
     hfish_inject_bind_options "install" \
         || hfish_log "warn: 网卡候选注入未生效，页面使用静态候选 + 手动填写，功能不受影响"
+
+    # 1.1.1：把安装向导「网络监听」步骤的选择落成初始配置（IPv6、监听地址）。
+    # 安装脚本的 ensure_config 已按同一组向导变量写过一次，这里再显式复核并持久化，
+    # 失败只记日志不阻断安装；安装后仍可在「应用设置 → 网络监听」修改。
+    hfish_apply_wizard_network "install" \
+        || hfish_log "warn: 安装向导网络设置落盘未完成，安装继续，可在应用设置中重新保存监听设置"
 
     hfish_log "install_callback ok"
     printf 'HFish 安装完成（架构：%s）。可在桌面点击“HFish 蜜罐”打开 https://<NAS地址>:%s/web/ 。\n' \
