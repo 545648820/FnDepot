@@ -842,7 +842,7 @@ hfish_iface_ipv4_map() {
 # $1 = wizard/config 路径，其余参数 = "IP@网卡名"
 # 平台设置页的下拉候选只能来自 wizard/config 的静态 options，控件本身不支持运行时枚举网卡，
 # 所以只能在安装/升级/保存/启动这些后端时点把当时的网卡写进配置文件，属于「尽力而为」：
-# 成功返回 0，缺少 python/node 或 JSON 结构不符返回 1（调用方退回静态候选，不得报错阻断）。
+# 成功返回 0，缺少 python/node 或 JSON 结构不符返回 1（调用方退回静态候选（自动 / 手动填写），不得报错阻断）。
 hfish_write_bind_options() {
     local file="$1"; shift
     local py=""
@@ -882,7 +882,6 @@ for step in steps:
         if isinstance(item, dict) and item.get("field") == "wizard_bind_addr":
             opts = [
                 {"label": "自动（全部网卡）", "value": "auto"},
-                {"label": "127.0.0.1（仅本机访问）", "value": "127.0.0.1"},
             ]
             for ip, iface in pairs:
                 opts.append({"label": "%s（%s）" % (ip, iface) if iface else ip, "value": ip})
@@ -915,7 +914,7 @@ hfish_inject_bind_options() {
     local tag="${1:-install}" map="" f="" rc=1 ok_file="" rc_file="" args=() cands=() _ip="" _iface=""
     map="$(hfish_iface_ipv4_map)"
     if [ -z "${map}" ]; then
-        hfish_log "wizard inject[${tag}]: 未获取到本机网卡 IPv4，跳过候选注入；页面显示静态候选（自动 / 127.0.0.1 / 手动填写），手动填写仍可用"
+        hfish_log "wizard inject[${tag}]: 未获取到本机网卡 IPv4，跳过候选注入；页面显示静态候选（自动 / 手动填写），手动填写仍可用"
         return 1
     fi
     while read -r _ip _iface; do
@@ -958,7 +957,7 @@ EOF
         hfish_log "wizard inject[${tag}]: 已注入本机网卡候选 -> ${ok_file}，ips=[$(printf '%s\n' "${map}" | awk '{printf "%s%s", (NR>1?",":""), $1}')]"
         return 0
     fi
-    hfish_log "wizard inject[${tag}]: 未找到可写的 wizard/config（候选：$(printf '%s ' "${cands[@]}") 失败：${rc_file:-无}），页面保持静态候选 + 手动填写，后端仍接受任意本机 IPv4"
+    hfish_log "wizard inject[${tag}]: 未找到可写的 wizard/config（候选：$(printf '%s ' "${cands[@]}") 失败：${rc_file:-无}），页面保持静态候选（自动 / 手动填写），后端仍接受任意本机 IPv4"
     return 1
 }
 

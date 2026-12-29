@@ -7,14 +7,14 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用标识 `appname` | `HFishLite` |
-| 当前版本 | 1.0.9 |
+| 当前版本 | 1.1.0 |
 | 架构 | `all`（安装时按 `uname -m` 取官方 `linux-amd64` 或 `linux-arm64` 安装包） |
 | 服务端口 | 4433（Web 管理台，HTTPS）；4434（节点通信，由 HFish 自身监听，`manifest` 不声明） |
 | 运行身份 | `run-as=root`（仅安装/卸载系统集成等特权步骤，与包内 `config/privilege` 一致）；管理台与业务进程以应用专属低权限用户 `HFishLite` 运行，启动前回收 root 残留并拒绝以 UID 0 启动 |
 | 数据目录 | `/var/apps/HFishLite/var/hfish`，软链接到 `/usr/share/hfish` |
 | 最低系统版本 | `0.0.1` |
 | 桌面入口 | HTTPS 直连 `https://<NAS 地址>:4433/web/`（不接入飞牛统一网关） |
-| 安装包 | `HFishLite1.0.9.fpk`，137,538 字节 |
+| 安装包 | `HFishLite1.1.0.fpk`，133,327 字节 |
 
 ## 安装后
 
@@ -38,9 +38,8 @@
 | 选项文案 | 值 | 行为 |
 | --- | --- | --- |
 | 自动（全部网卡） | `auto` | 管理台写 `web_addr = ":4433"`，监听全部网卡 |
-| 127.0.0.1（仅本机访问） | `127.0.0.1` | 只在本机回环地址上提供管理台 |
 | 本机各网卡 IPv4（带网卡名） | 具体 IPv4 | 安装、升级、保存设置与每次启动时按当前网卡动态注入候选，选定后写 `web_addr = "<IP>:4433"` |
-| 手动填写网卡地址... | `custom` | 走 `wizard_bind_custom` 手填 IPv4，用于候选未覆盖的场景 |
+| 手动填写网卡地址... | `custom` | 走 `wizard_bind_custom` 手填 IPv4，用于候选未覆盖的场景；需要仅本机访问时在此手填 `127.0.0.1`（后端校验照常接受） |
 
 补充行为：
 
@@ -54,6 +53,17 @@
 
 ## 版本历史
 
+### 1.1.0（2026-12-29）
+
+版本号规范化，内容与 1.0.11 一致：
+
+- **版本号规则**：飞牛应用版本号按 `主.次.修订` 三段式，本工程约定每段取值 `0`～`9`、满 9 进 1。历史版本曾出现 `1.0.10`、`1.0.11` 这类两位段位，本版统一回归一位段位：`1.0.9` → `1.1.0`；后续 `1.1.9` 之后的下一个版本为 `1.2.0`。
+- 删除「监听地址」下拉中的 `127.0.0.1（仅本机访问）` 静态候选，现为「自动（全部网卡）」+ 本机各网卡 IPv4 +「手动填写网卡地址...」；`wizard/config` 静态选项与 `common.sh` 的注入脚本同步移除该项，后端地址校验逻辑不变（手动填写仍接受合法 IPv4）。
+- 精简应用介绍与更新说明：`desc` 控制在 300 字以内，`changelog` 只保留当前版本一条。
+- 安装与升级向导每个参数字段补齐 `tips` 引导（用途、默认值含义、留空/填错后果）。
+- 安装向导「安装须知」精简到 300 字以内，只保留下载安装、默认账号、运行身份、网络监听、低端口蜜罐与卸载保留数据等用户须知要点，删除实现层细节。
+- 功能逻辑、脚本与 `app.tgz` 内容与 1.0.11 完全一致，仅 `manifest` 的 `version` / `changelog` 变化后重新签名。
+
 ### 1.0.9（2026-12-29）
 
 精简「运行设置」页面并把监听地址改为下拉：
@@ -65,28 +75,28 @@
 
 本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本未在仓库中提供安装包。
 
-## 测试状态（1.0.9）
+## 测试状态（1.1.0）
 
 | 验证项 | 结果 |
 | --- | --- |
 | 生命周期脚本语法检查（13 个脚本，`bash -n`） | 13 项通过，失败 0 |
-| 监听地址与自愈逻辑模拟（`sim` 场景） | 42 项通过，失败 0 |
-| 包结构与内容核验（`verify`，含 manifest、`app.tgz`、签名、向导字段、文案口径） | 126 项通过，失败 0 |
-| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5，均 `3af00f5f55444348996252ed9764bbe4` |
+| 包结构与内容核验（`verify`，含 manifest 版本号与段位、向导 JSON、字段 `tips`、文案口径、`app.tgz`、签名、checksums） | 73 项通过，失败 0 |
+| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5，均 `4bc2d47152d8588ddee3c6429fa97ca1` |
 | 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256`，签名 256 字节 |
 
 ## 安装包
 
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
+| `HFishLite1.1.0.fpk`（当前版本） | 133,327 字节 | `9b887918733bc9c656f1deabe3c490d3ffaff58e8c8495c0584ba230b1088b05` |
 | `HFishLite1.0.9.fpk` | 137,538 字节 | `5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275` |
 
-包体小于 100 MB，安装包随仓库发布，`fnpack.json` 中 `download_url` 使用仓库相对路径 `HFishLite/HFishLite1.0.9.fpk`；同一份包同时作为 `v1.0.9` GitHub Release 资产提供下载。
+包体小于 100 MB，安装包随仓库发布，`fnpack.json` 中 `download_url` 使用仓库相对路径 `HFishLite/HFishLite1.1.0.fpk`；同一份包同时作为 `v1.1.0` GitHub Release 资产提供下载。
 
 下载后可核对（Linux / macOS）：
 
 ```bash
-echo "5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275  HFishLite1.0.9.fpk" | sha256sum -c -
+echo "9b887918733bc9c656f1deabe3c490d3ffaff58e8c8495c0584ba230b1088b05  HFishLite1.1.0.fpk" | sha256sum -c -
 ```
 
 ## 校验
@@ -94,7 +104,7 @@ echo "5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275  HFishLit
 - 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`（与 `HFish` 应用同一开发者证书）。
 - `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致。
 - 包内 `app.tgz` 顶层为 `config`、`scripts`、`ui`，不含统一网关文件。
-- `manifest` 关键字段：`appname=HFishLite`、`version=1.0.9`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
+- `manifest` 关键字段：`appname=HFishLite`、`version=1.1.0`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
 
 ## 源码
 
@@ -103,7 +113,7 @@ FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一
 ## 构建
 
 ```text
-fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.0.9.fpk
+fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.1.0.fpk
 ```
 
 打包成功后不得再修改包内文件；应用内容变化必须递增版本并重新构建。
