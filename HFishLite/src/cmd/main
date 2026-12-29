@@ -1,0 +1,561 @@
+#!/bin/bash
+# 飞牛 fnOS 生命周期脚本：cmd/main
+# 用法：main start | stop | status
+# 退出码约定（审核要求 G1）：0 成功（status 表示运行中）；1 失败；3 status 表示未运行。
+set -u
+
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# ---------- 公共脚本 common.sh 定位（bootstrap） ----------
+# 打包时 app/ 目录被压成 app.tgz，安装流程为 install_init -> 部署应用包文件 ->
+# install_callback，因此 install_init 阶段 ${TRIM_APPDEST} 与 payload/app 都还不存在，
+# 不能把 <包根>/app/scripts 当作唯一来源。查找顺序：
+#   1) cmd/_shared            随包副本（打包脚本从 app/scripts 复制），任何阶段可用
+#   2) ${TRIM_APPDEST}/scripts 已安装的 target（install_callback 及其之后的阶段）
+#   3) ${TRIM_PKGINST_TEMP_DIR} / ${TRIM_TEMP_TPKFILE}/payload/app/scripts 安装临时解包目录
+#   4) 包根相对路径 app/scripts、scripts、target/scripts
+#   5) 以上均未命中时，解出包内 app.tgz 的 scripts 到 ${TRIM_PKGVAR}/.pkgscripts 再用
+# 先要求"同目录还具备指定脚本"（如 hfish_install.sh），再退回仅含 common.sh 的目录，
+# 避免定位到不含安装脚本的副本目录。失败时把已尝试路径写入 TRIM_TEMP_LOGFILE。
+HFISH_COMMON_PATH=""
+HFISH_LOCATE_TRIED=""
+
+hfish_locate_record() {
+    HFISH_LOCATE_TRIED="${HFISH_LOCATE_TRIED}${1} "
+}
+
+hfish_locate_ok() {
+    # $1 目录；$2 可选：必须同时存在的脚本名
+    [ -n "${1:-}" ] || return 1
+    [ -f "$1/common.sh" ] || return 1
+    [ -z "${2:-}" ] || [ -f "$1/$2" ] || return 1
+    HFISH_COMMON_PATH="$(cd "$1" && pwd)/common.sh"
+    return 0
+}
+
+hfish_locate_try_tgz() {
+    local tgz="${1:-}" dest="${2:-}" need="${3:-}"
+    [ -n "${tgz}" ] || return 1
+    [ -f "${tgz}" ] || return 1
+    command -v tar >/dev/null 2>&1 || return 1
+    mkdir -p "${dest}" 2>/dev/null || return 1
+    tar -xzf "${tgz}" -C "${dest}" 2>/dev/null || return 1
+    hfish_locate_ok "${dest}/scripts" "${need}"
+}
+
+hfish_locate_scan() {
+    local need="${1:-}" root parent dest="${TRIM_PKGVAR:-${TMPDIR:-/tmp}}/.pkgscripts"
+    parent="$(cd "${CMD_DIR}/.." 2>/dev/null && pwd || printf '%s' "${CMD_DIR}/..")"
+    hfish_locate_record "${CMD_DIR}/_shared"
+    hfish_locate_ok "${CMD_DIR}/_shared" "${need}" && return 0
+    hfish_locate_record "${CMD_DIR}"
+    hfish_locate_ok "${CMD_DIR}" "${need}" && return 0
+
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        hfish_locate_record "${TRIM_APPDEST}/scripts"
+        hfish_locate_ok "${TRIM_APPDEST}/scripts" "${need}" && return 0
+    fi
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app/scripts"
+        hfish_locate_ok "${root}/app/scripts" "${need}" && return 0
+        hfish_locate_record "${root}/payload/app/scripts"
+        hfish_locate_ok "${root}/payload/app/scripts" "${need}" && return 0
+    done
+
+    hfish_locate_record "${parent}/scripts"
+    hfish_locate_ok "${parent}/scripts" "${need}" && return 0
+    hfish_locate_record "${parent}/target/scripts"
+    hfish_locate_ok "${parent}/target/scripts" "${need}" && return 0
+    hfish_locate_record "${dest}/scripts"
+    hfish_locate_ok "${dest}/scripts" "${need}" && return 0
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}" "${parent}/payload"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app.tgz"
+        hfish_locate_try_tgz "${root}/app.tgz" "${dest}" "${need}" && return 0
+    done
+
+    return 1
+}
+
+hfish_locate_common() {
+    # $1 可选：除 common.sh 外必须在同目录存在的脚本名
+    local need="${1:-}"
+    HFISH_COMMON_PATH=""
+    HFISH_LOCATE_TRIED=""
+    if [ -n "${need}" ]; then
+        hfish_locate_scan "${need}" && return 0
+        HFISH_LOCATE_TRIED=""
+    fi
+    hfish_locate_scan ""
+}
+
+if ! hfish_locate_common; then
+    _msg="找不到公共脚本 common.sh，无法启动或查询 HFish 服务。已尝试路径：${HFISH_LOCATE_TRIED}请重新安装应用。"
+    printf '%s\n' "${_msg}" >&2
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "${_msg}" >> "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "${HFISH_COMMON_PATH}"
+SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
+
+PORT="${HFISH_WEB_PORT}"
+API_PORT="${HFISH_API_PORT}"
+MANAGER="${HFISH_DATA_DIR}/hfish"
+LOG_DIR="${HFISH_DATA_DIR}/logs"
+RUN_LOG="${LOG_DIR}/fpk-main.log"
+READY_TIMEOUT=120
+# 本次启动前主程序日志的行数（launch 时设置），用于只分析本次启动产生的告警
+RUN_LOG_BASE=1
+
+fail() { hfish_fail "$1"; exit 1; }
+
+# 启动失败的结构化原因（供错误提示区分「版本目录缺失 / 超时 / 进程退出」）
+FAIL_REASON=""
+
+# 校验启动用的主程序（1.0.5）：把「究竟用哪个二进制启动」钉死在本应用部署目录内。
+# 设备实测故障背景：数据目录顶层 hfish/version 被写成 3.3.7（HFish 自身升级未完成），
+# 主程序据此去找不存在的 3.3.7 目录而永不拉起 server；同时历史上若 /usr/share/hfish
+# 残留了别的 HFish 程序，也存在被误用的风险。因此这里显式做两件事：
+#   1) 要求 ${MANAGER} 的 realpath 落在 ${HFISH_DATA_DIR} 内，否则拒绝启动（禁止隐式使用
+#      /usr/share/hfish 或其它系统路径下的残留程序）；
+#   2) 要求顶层 ${HFISH_DATA_DIR}/hfish 与 ${HFISH_DATA_DIR}/<ver>/hfish 内容一致，
+#      不一致时以版本目录内本次部署的二进制为准回填。
+verify_manager_binary() {
+    local ver="$1" real="" data_real=""
+    real="$(readlink -f "${MANAGER}" 2>/dev/null)"
+    [ -n "${real}" ] || fail "HFish 程序文件不存在（${MANAGER} 无法解析）。请先在应用中心重新安装本应用，再执行启动。"
+    data_real="$(readlink -f "${HFISH_DATA_DIR}" 2>/dev/null)"
+    [ -n "${data_real}" ] || data_real="${HFISH_DATA_DIR}"
+    case "${real}" in
+        "${data_real}"/*) : ;;
+        *)
+            hfish_log "start: refuse binary outside data dir: ${MANAGER} -> ${real}"
+            fail "拒绝启动：启动程序 ${MANAGER} 实际解析到 ${real}，不在本应用数据目录 ${HFISH_DATA_DIR} 内。为避免使用系统路径 /usr/share/hfish 或其它安装的残留程序，已中止启动。请重新安装本应用。"
+            ;;
+    esac
+    if [ ! -f "${real}" ]; then
+        fail "启动程序 ${real} 不存在或不是普通文件。请重新安装本应用。"
+    fi
+    if [ ! -x "${real}" ]; then
+        chmod 0755 "${real}" 2>/dev/null || true
+    fi
+    if [ ! -x "${real}" ]; then
+        fail "启动程序 ${real} 不可执行，且自动修复权限失败。请检查数据目录权限（应为应用用户所有）或重新安装本应用。"
+    fi
+    if [ ! -f "${HFISH_DATA_DIR}/${ver}/hfish" ]; then
+        fail "版本目录 ${HFISH_DATA_DIR}/${ver} 内缺少主程序 hfish，无法启动。请重新安装本应用。"
+    fi
+    # 顶层启动二进制必须与本次部署版本目录内的一致：不一致时以版本目录为准回填
+    hfish_sync_top_binary "${ver}" >/dev/null 2>&1 \
+        || fail "启动程序 ${real} 与本次部署的 ${HFISH_DATA_DIR}/${ver}/hfish 不一致，且回填失败。请检查数据目录权限或重新安装本应用。"
+    hfish_log "start: launch binary verified path=${real} version=${ver}"
+    return 0
+}
+
+current_version() {
+    local v
+    # 状态文件记录的版本必须同时具备可用的版本目录（含主程序），否则回落到目录扫描，
+    # 避免使用状态文件里的过期版本号（例如数据被清理后状态仍指向旧版本）。
+    v="$(hfish_state_get version 2>/dev/null)"
+    if [ -n "${v}" ] && hfish_dir_has_version "${v}"; then
+        printf '%s' "${v}"
+        return 0
+    fi
+    if [ -n "${v}" ]; then
+        hfish_log "warn: 状态文件版本 ${v} 缺少可用版本目录，改为扫描数据目录"
+    fi
+    v="$(hfish_max_version_dir 2>/dev/null)"
+    if [ -n "${v}" ]; then
+        printf '%s' "${v}"
+        return 0
+    fi
+    return 1
+}
+
+running_pid() {
+    local pid
+    pid="$(tr -d ' \r\n' < "${HFISH_PID_FILE}" 2>/dev/null)"
+    # PID 文件可能因 PID 复用或旧版本残留指向无关进程，必须同时校验 exe 归属
+    if [ -n "${pid}" ] && hfish_is_pid_alive "${pid}" && hfish_pid_matches "${pid}"; then
+        printf '%s' "${pid}"
+        return 0
+    fi
+    pid="$(hfish_find_pids 2>/dev/null | head -n 1)"
+    if [ -n "${pid}" ]; then
+        printf '%s' "${pid}"
+        return 0
+    fi
+    return 1
+}
+
+ensure_link() {
+    local target=""
+    if [ -L "${HFISH_LINK_DIR}" ]; then
+        target="$(readlink -f "${HFISH_LINK_DIR}" 2>/dev/null)"
+        # 悬空软链（指向已被清理的旧数据目录）不能让启动失败，直接重建到当前数据目录
+        if [ -z "${target}" ] || [ ! -e "${target}" ]; then
+            rm -f "${HFISH_LINK_DIR}" 2>/dev/null \
+                || fail "${HFISH_LINK_DIR} 是悬空软链（指向 ${target:-<不存在的路径>}）且无法删除，请手动处理后重试。"
+            ln -s "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}" 2>/dev/null \
+                || fail "重建软链 ${HFISH_LINK_DIR} -> ${HFISH_DATA_DIR} 失败（需要 root 权限）。请重新安装本应用。"
+            hfish_log "link repaired: dangling link replaced with ${HFISH_LINK_DIR} -> ${HFISH_DATA_DIR}"
+            return 0
+        fi
+        if [ "${target}" != "$(readlink -f "${HFISH_DATA_DIR}" 2>/dev/null)" ]; then
+            fail "${HFISH_LINK_DIR} 指向 ${target}，与本应用数据目录不一致，无法启动。请检查系统上是否存在其它 HFish 安装。"
+        fi
+        return 0
+    fi
+    if [ -e "${HFISH_LINK_DIR}" ]; then
+        # 系统路径下存在实体残留（例如官方 HFish 直接安装在 /usr/share/hfish）：
+        # 绝不借用其中的程序启动，而是整体改名隔离，再把系统路径指向本应用数据目录。
+        local qrc=0
+        hfish_quarantine_system_residue "start" || qrc=$?
+        case "${qrc}" in
+            0) : ;;
+            2) fail "${HFISH_LINK_DIR} 是挂载点，且不是指向本应用数据目录的软链，无法启动。请先卸载该挂载后重新安装本应用。" ;;
+            *) fail "${HFISH_LINK_DIR} 存在且不是指向本应用数据目录的软链，自动隔离失败（需要 root 权限）。请手动移走该目录后重新安装本应用。" ;;
+        esac
+        ln -s "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}" 2>/dev/null \
+            || fail "创建软链 ${HFISH_LINK_DIR} -> ${HFISH_DATA_DIR} 失败（需要 root 权限）。请重新安装本应用。"
+        hfish_log "link created after isolating residue: ${HFISH_LINK_DIR} -> ${HFISH_DATA_DIR}"
+        return 0
+    fi
+    ln -s "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}" 2>/dev/null \
+        || fail "创建软链 ${HFISH_LINK_DIR} -> ${HFISH_DATA_DIR} 失败（需要 root 权限）。请重新安装本应用。"
+    hfish_log "link recreated: ${HFISH_LINK_DIR} -> ${HFISH_DATA_DIR}"
+    return 0
+}
+
+
+ensure_config() {
+    local ver="$1" cfg="${HFISH_DATA_DIR}/config.toml" src="${HFISH_DATA_DIR}/${1}/config.init.toml"
+    if [ ! -f "${cfg}" ]; then
+        [ -f "${src}" ] || fail "缺少配置文件与模板 ${src}，请重新安装本应用。"
+        cp -f "${src}" "${cfg}" 2>/dev/null || fail "无法生成配置文件 ${cfg}。请检查数据目录权限。"
+        hfish_log "config.toml created from ${src}"
+    fi
+    # 每次启动都按当前策略重写监听地址：1.0.8 起一律写 host 留空的 ":4433" / ":4434"
+    # （与官方 config.init.toml 一致），既避免 ":::4433" 这类非法写法，也避免写成
+    # "0.0.0.0:4434" 后被 HFish 拼成 "https://127.0.10.0.0.0:4434" 导致内置节点离线。
+    hfish_apply_listen_config || hfish_log "warn: 写入监听地址失败"
+    return 0
+}
+
+# 回收以 root 运行的 HFish 残留进程（官方 install.sh 遗留、或历史版本以 root 启动）
+reclaim_root_residue() {
+    local left
+    left="$(hfish_find_root_pids 2>/dev/null)"
+    [ -z "${left}" ] && return 0
+    hfish_log "start: reclaiming root-owned HFish processes: $(printf '%s' "${left}" | tr '\n' ' ')"
+    hfish_terminate_pids 10 || true
+    left="$(hfish_find_root_pids 2>/dev/null)"
+    if [ -n "${left}" ]; then
+        fail "检测到以 root 运行的 HFish 进程（PID $(printf '%s' "${left}" | tr '\n' ' ')）且无法终止，已中止启动以避免 root 长驻。请手动终止后重试。"
+    fi
+    rm -f "${HFISH_PID_FILE}" 2>/dev/null || true
+    hfish_log "start: root residue reclaimed"
+    return 0
+}
+
+preflight() {
+    if hfish_port_listening "${PORT}" && [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
+        fail "${PORT} 端口已被其它程序占用，无法启动 HFish 管理台。请先停止占用该端口的程序（ss -ltnp | grep :${PORT}）后重试。"
+    fi
+    if hfish_port_listening "${API_PORT}" && [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
+        fail "${API_PORT} 端口已被其它程序占用，无法启动 HFish 节点通信服务。请先停止占用该端口的程序后重试。"
+    fi
+    # 监听地址合法性（1.0.6）：ensure_config 刚按当前策略重写过 config.toml，这里再校验一次
+    # 实际落盘值。非法写法（例如历史缺陷留下的 ":::4433"）会让 HFish 拒绝监听，而平台侧
+    # 只能看到"120 秒未就绪"，因此必须在启动前就给出可读原因。
+    local cfg="${HFISH_DATA_DIR}/config.toml" key="" val="" why="" bad=""
+    for key in web_addr api_addr; do
+        val="$(hfish_read_toml_addr "${cfg}" "${key}" 2>/dev/null)"
+        if [ -z "${val}" ]; then
+            bad="${bad}${key}=<缺失>；"
+            continue
+        fi
+        # 1.0.9 校验口径：
+        #   api_addr 的 host 段必须为空（唯一合法写法 ":端口"）。HFish 3.3.6 用
+        #   "https://127.0.0.1" + api_addr 拼内置节点上报地址，写成 0.0.0.0 或具体 IP 都会
+        #   被拼成 "https://127.0.10.0.0.0:4434" 这类无法解析的主机（设备实证），内置节点永久离线。
+        #   web_addr 允许绑定本机某块网卡（"IP:端口"，来自「监听地址」下拉选择），
+        #   但该地址必须真实存在于本机网卡（网卡下线 / DHCP 换址后旧值自动在启动前被纠正）。
+        if ! why="$(hfish_validate_listen_addr "${val}" "${key}")"; then
+            bad="${bad}${key}=\"${val}\"（${why}）；"
+        fi
+    done
+    if [ -n "${bad}" ]; then
+        hfish_dump_listen_diag "preflight-invalid-addr"
+        fail "config.toml 中的监听地址非法：${bad}合法写法：节点通信 api_addr 只能是 host 留空的 \":${API_PORT}\"（与 HFish 官方 config.init.toml 一致，与 IPv6 开关无关，写成 \"0.0.0.0:端口\" 或具体 IP 会让 HFish 拼出 \"https://127.0.10.0.0.0:4434\" 这类无法解析的上报地址，导致内置节点永久离线）；管理台 web_addr 可以是 host 留空的 \":${PORT}\"，也可以是本机网卡 IPv4 的 \"IP:${PORT}\"（当前可用网卡地址：[$(hfish_iface_ipv4_list)]）。当前值已连同 bindv6only、实际监听与日志尾部写入 ${HFISH_INSTALL_LOG}。若为历史配置残留，可在应用设置里重新保存一次网络监听配置以自动纠正。"
+    fi
+    hfish_dump_listen_diag "preflight"
+    return 0
+}
+
+# 就绪判定：端口既可被动探测（ss/netstat），也要按当前策略确认协议族真正可用
+# 开启 IPv6 时要求 IPv4 与 IPv6 都能连上（平台健康检查走 IPv4，用户访问可能走 IPv6）；
+# 关闭 IPv6 时要求 IPv4 可用。
+wait_ready() {
+    local i=0 want="" fam="" miss="" f="" grace=10
+    want="$(hfish_expect_families)"
+    while [ "${i}" -lt "${READY_TIMEOUT}" ]; do
+        if hfish_port_listening "${PORT}"; then
+            fam="$(hfish_listen_families "${PORT}")"
+            miss=""
+            for f in ${want}; do
+                case " ${fam} " in
+                    *" ${f} "*) : ;;
+                    *) miss="${miss} ${f}" ;;
+                esac
+            done
+            if [ -z "${miss}" ]; then
+                hfish_log "wait_ready: port ${PORT} ready families=[${fam}] want=[${want}]"
+                return 0
+            fi
+            # 双栈 socket 建立后 IPv4 探测可能略滞后，给 10 秒宽限再判定失败
+            if [ "${i}" -ge "${grace}" ]; then
+                hfish_log "wait_ready: port ${PORT} listening but families=[${fam}] missing=[${miss}] want=[${want}] bindv6only=$(hfish_bindv6only)"
+                FAIL_REASON="listen-family"
+                return 1
+            fi
+        elif [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
+            hfish_log "wait_ready: HFish 进程在等待就绪期间退出"
+            FAIL_REASON="process-exited"
+            return 1
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    FAIL_REASON="timeout"
+    return 1
+}
+
+launch() {
+    local user="$1" spawned i real
+    local path_env="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    mkdir -p "${LOG_DIR}" 2>/dev/null || fail "无法创建日志目录 ${LOG_DIR}。"
+    cd "${HFISH_DATA_DIR}" || fail "无法进入数据目录 ${HFISH_DATA_DIR}。请检查目录是否存在及权限。"
+    # 记录启动前的日志行数：后续只分析本次启动新增的行，避免把历史告警当成本次失败原因
+    RUN_LOG_BASE=1
+    if [ -f "${RUN_LOG}" ]; then
+        RUN_LOG_BASE=$(( $(wc -l < "${RUN_LOG}" 2>/dev/null | tr -d ' ') + 1 ))
+    fi
+    hfish_log "launch: binary=${MANAGER} real=$(readlink -f "${MANAGER}" 2>/dev/null) run_log=${RUN_LOG} from_line=${RUN_LOG_BASE}"
+    if command -v runuser >/dev/null 2>&1; then
+        setsid runuser -u "${user}" -- env HOME="${HFISH_DATA_DIR}" PATH="${path_env}" "${MANAGER}" >>"${RUN_LOG}" 2>&1 &
+    else
+        setsid su -s /bin/sh -c "cd '${HFISH_DATA_DIR}' && exec env HOME='${HFISH_DATA_DIR}' PATH='${path_env}' '${MANAGER}'" "${user}" >>"${RUN_LOG}" 2>&1 &
+    fi
+    spawned=$!
+    printf '%s\n' "${spawned}" > "${HFISH_PID_FILE}" 2>/dev/null || true
+    hfish_log "launch requested: user=${user} spawned_pid=${spawned}"
+    i=0
+    real=""
+    while [ "${i}" -lt 15 ]; do
+        real="$(hfish_find_pids 2>/dev/null | head -n 1)"
+        [ -n "${real}" ] && break
+        sleep 1
+        i=$((i + 1))
+    done
+    if [ -n "${real}" ]; then
+        printf '%s\n' "${real}" > "${HFISH_PID_FILE}" 2>/dev/null || true
+        hfish_log "hfish pid ready: ${real}"
+    else
+        hfish_log "warn: 15 秒内未发现 HFish 进程，继续等待端口就绪"
+    fi
+    return 0
+}
+
+stop_app() {
+    local pid
+    if [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
+        # 兜底：PID 文件记录的进程如果确实属于本应用（含 root 残留），同样要终止
+        pid="$(tr -d ' \r\n' < "${HFISH_PID_FILE}" 2>/dev/null)"
+        if [ -n "${pid}" ] && hfish_is_pid_alive "${pid}" && hfish_pid_matches "${pid}"; then
+            kill -TERM "${pid}" 2>/dev/null || true
+            hfish_log "stop: TERM stale pid from pidfile: ${pid}"
+            sleep 2
+            hfish_is_pid_alive "${pid}" && kill -KILL "${pid}" 2>/dev/null || true
+        fi
+        rm -f "${HFISH_PID_FILE}" 2>/dev/null || true
+        if [ -n "$(hfish_find_pids 2>/dev/null)" ]; then
+            hfish_terminate_pids 15 || true
+        fi
+        hfish_log "stop: no running process"
+        return 0
+    fi
+    hfish_log "stop: sending TERM to $(hfish_find_pids | tr '\n' ' ')"
+    if ! hfish_terminate_pids 20; then
+        hfish_note_failure "HFish 进程未能在 20 秒内退出，请手动检查：ps -ef | grep ${HFISH_DATA_DIR}"
+        return 1
+    fi
+    rm -f "${HFISH_PID_FILE}" 2>/dev/null || true
+    hfish_log "stop: done"
+    return 0
+}
+
+start_app() {
+    [ -f "${MANAGER}" ] \
+        || fail "HFish 程序文件不存在（${MANAGER}）。请先在应用中心重新安装本应用，再执行启动。"
+    ensure_link
+    local ver healed_bind
+    ver="$(current_version)" \
+        || fail "无法确定已安装的 HFish 版本目录（${HFISH_DATA_DIR} 下没有可用的版本目录），请重新安装本应用。"
+
+    # 版本状态一致性校验与修复（1.0.5 根因修复）：把数据目录顶层 version 标记与
+    # config.toml 的版本对齐到「实际部署的版本目录」，并隔离未完成升级留下的
+    # server-<ver>.tgz 与失效锁文件。不同步时主程序会按错误版本目录启动
+    # （设备实测：部署 3.3.6、version 写成 3.3.7 → not found version dir[...3.3.7] → 4433 永不监听）。
+    hfish_align_version_state "${ver}" "start" \
+        || fail "HFish 版本目录 ${HFISH_DATA_DIR}/${ver} 不完整或不可用，无法启动。请重新安装本应用。"
+
+    # 启动程序必须来自本次部署目录，且与部署版本目录内二进制一致
+    verify_manager_binary "${ver}"
+    # 监听网卡自愈（1.0.9）：所选网卡地址若已不在本机（换址/网卡下线），必须在写 config.toml
+    # 与 preflight 之前回退为「自动（全部网卡）」，否则 web_addr 会指向不存在的地址，
+    # HFish 监听失败导致管理台彻底不可达。回退细节写入 install-debug.log（关键字 bind heal）。
+    if healed_bind="$(hfish_heal_bind_addr "start")"; then
+        hfish_log "start: 监听网卡已回退 —— 原地址 ${healed_bind} 不在本机，本次按「自动（全部网卡）」启动"
+    fi
+    # 网卡候选刷新（1.0.9）：每次启动按当前网卡重写「监听地址」下拉候选，
+    # 让换址/DHCP 重租后的设置页尽量显示最新网卡；失败只记日志，不影响启动。
+    hfish_inject_bind_options "start" \
+        || hfish_log "warn: 启动时网卡候选刷新未生效，页面使用静态候选 + 手动填写"
+    ensure_config "${ver}"
+    # 内置节点上报地址自愈（1.0.8）：历史缺陷把 clients.server_addr 写成
+    # "https://127.0.10.0.0.0:4434" 后不会随重启消失，必须在拉起进程前纠正，否则
+    # 心跳上报一直 lookup 失败，控制台持续显示内置节点离线。失败不阻塞启动，但会留明确日志。
+    hfish_heal_node_server_addr "start" \
+        || hfish_log "warn: 内置节点上报地址自愈未完成，应用继续启动；若控制台显示内置节点离线，请按 ${HFISH_INSTALL_LOG} 中 node addr heal 日志的手工处置步骤操作"
+    # 先回收 root 残留，否则会误判“已运行”并让 root 进程继续对外服务
+    reclaim_root_residue
+
+    local pid
+    if pid="$(running_pid)"; then
+        hfish_log "start: already running pid=${pid}"
+        # 已在运行也要按当前策略校验协议族：历史缺陷可能让进程以仅 IPv6 监听活着，
+        # 此时平台 IPv4 探测连不上，必须把它当作"未就绪"并给出原因（1.0.6）
+        if ! wait_ready; then
+            local fam_now="" addr_now=""
+            fam_now="$(hfish_listen_families "${PORT}")"
+            addr_now="$(hfish_listen_snapshot "${PORT}")"
+            hfish_dump_listen_diag "already-running-not-ready"
+            fail "HFish 进程存在（PID ${pid}）但 ${PORT} 端口未按当前策略就绪（期望协议族=[$(hfish_expect_families)]，实际协议族=[${fam_now:-无}]，实际监听=[${addr_now:-无}]，net.ipv6.bindv6only=$(hfish_bindv6only)）。请在应用设置里重新保存一次网络监听配置后重启，或查看日志 ${RUN_LOG} 与 ${HFISH_INSTALL_LOG}。"
+        fi
+        printf 'HFish 已在运行（PID %s），管理台端口 %s。\n' "${pid}" "${PORT}"
+        return 0
+    fi
+
+    preflight
+
+    local user group
+    user="$(hfish_service_user)"
+    # 不做任何降级回退（不回落 nobody）：必须使用应用专属低权限用户
+    if ! id -u "${user}" >/dev/null 2>&1; then
+        fail "应用专属运行用户 ${user} 不存在。为避免与其它应用共用通用账号（如 nobody）扩大影响面，本应用不会以其它账号启动。请在应用中心重新安装以重建运行账户。"
+    fi
+    if [ "$(id -u "${user}" 2>/dev/null)" = "0" ]; then
+        fail "运行用户 ${user} 的 UID 为 0，拒绝以 root 身份启动 HFish 服务。请重新安装本应用以重建应用专属用户。"
+    fi
+    group="$(id -gn "${user}" 2>/dev/null)"
+    [ -n "${group}" ] || group="${user}"
+    hfish_log "start: run as ${user}:${group}"
+
+    mkdir -p "${LOG_DIR}" 2>/dev/null || fail "无法创建日志目录 ${LOG_DIR}，请检查数据目录权限。"
+    chown -R "${user}:${group}" "${LOG_DIR}" 2>/dev/null || hfish_log "warn: chown ${LOG_DIR} 失败"
+
+    hfish_log "start: launching HFish as ${user} (version=${ver}, port=${PORT}, api=${API_PORT}, ipv6=$(hfish_opt_ipv6))"
+    launch "${user}"
+
+    if ! wait_ready; then
+        local mv_hits="" mv_dir="" reason="" tailmsg="" want_fam="" got_fam="" got_addrs="" v6only="" cfg_web="" cfg_api="" ipv6_now=""
+        mv_hits="$(hfish_runlog_missing_version "${RUN_LOG}" "${RUN_LOG_BASE}" 2>/dev/null)"
+        mv_dir="${mv_hits#* }"
+        [ -n "${mv_dir}" ] || mv_dir="-"
+        ipv6_now="$(hfish_opt_ipv6)"
+        want_fam="$(hfish_expect_families)"
+        got_fam="$(hfish_listen_families "${PORT}")"
+        got_addrs="$(hfish_listen_snapshot "${PORT}")"
+        v6only="$(hfish_bindv6only)"
+        cfg_web="$(hfish_read_toml_addr "${HFISH_DATA_DIR}/config.toml" web_addr 2>/dev/null)"
+        cfg_api="$(hfish_read_toml_addr "${HFISH_DATA_DIR}/config.toml" api_addr 2>/dev/null)"
+        hfish_log "start failed: reason=${FAIL_REASON:-timeout} port=${PORT} ready_timeout=${READY_TIMEOUT}s missing_version_dir=${mv_dir} ipv6=${ipv6_now} want_families=[${want_fam}] got_families=[${got_fam}] addrs=[${got_addrs}] bindv6only=${v6only} web_addr=${cfg_web:-<缺失>} api_addr=${cfg_api:-<缺失>}"
+        if [ "${mv_dir}" != "-" ]; then
+            reason="主程序按版本标记 ${mv_dir} 查找版本目录失败（该目录不存在），服务端进程因此不会拉起，${PORT} 端口不会监听。当前实际部署版本为 ${ver}（${HFISH_DATA_DIR}/${ver}）。"
+        elif [ "${FAIL_REASON}" = "listen-family" ]; then
+            if [ "${ipv6_now}" = "1" ]; then
+                reason="${PORT} 端口已监听（实际监听 [${got_addrs:-无}]），但只覆盖协议族 [${got_fam:-无}]，而当前已开启 IPv6、要求 IPv4 与 IPv6 都能访问。原因通常是 config.toml 写了仅 IPv6 的 [::]:${PORT}（内核 net.ipv6.bindv6only=${v6only} 时不再接受 IPv4），而平台健康检查走 IPv4。修复后应写空 host 的 \":${PORT}\"。"
+            else
+                reason="${PORT} 端口已监听（实际监听 [${got_addrs:-无}]），但 IPv4 不可达（协议族 [${got_fam:-无}]），而当前未开启 IPv6、只允许 IPv4 访问。"
+            fi
+        elif [ "${FAIL_REASON}" = "process-exited" ]; then
+            reason="HFish 进程在等待端口就绪期间已退出，${PORT} 端口不会监听。"
+        else
+            reason="HFish 进程仍在运行，但 ${PORT} 端口在 ${READY_TIMEOUT} 秒内始终未监听。"
+        fi
+        hfish_log "start failed: ${reason}"
+        # 把实际监听地址、bindv6only、config.toml 内容、主程序日志尾部、版本状态快照
+        # 一并写入 install-debug.log，平台侧与设备端都只需看这一个文件（1.0.6）
+        hfish_dump_listen_diag "start-failed"
+        hfish_dump_proc_logs "start-failed" 40
+        stop_app >/dev/null 2>&1 || true
+        tailmsg="$(tail -n 6 "${RUN_LOG}" 2>/dev/null | tr '\n' ' ' | cut -c1-600)"
+        fail "HFish 启动失败：${reason} 已回滚停止。监听策略：ipv6=${ipv6_now} ipv6_support=$(hfish_ipv6_support) 期望协议族=[${want_fam}] 实际协议族=[${got_fam:-无}] 实际监听=[${got_addrs:-无}] net.ipv6.bindv6only=${v6only} config.toml web_addr=\"${cfg_web:-缺失}\" api_addr=\"${cfg_api:-缺失}\"。启动程序：${MANAGER}；部署版本目录：${HFISH_DATA_DIR}/${ver}；version 标记=$(hfish_read_version_mark 2>/dev/null)；config.toml 版本=$(hfish_read_config_version 2>/dev/null)。主程序日志 ${RUN_LOG} 尾部：${tailmsg:-无输出}。监听诊断、config.toml 全文与完整日志尾部见 ${HFISH_INSTALL_LOG}。常见原因：端口被占用（ss -ltnp | grep ${PORT}）、数据目录权限不足（应为 ${user} 所有）、config.toml 中 web_addr/api_addr 监听地址非法（IPv6 双栈必须写 \":${PORT}\" 而不是 \"[::]:${PORT}\" 或 \":::${PORT}\"）、数据库文件损坏。"
+    fi
+
+    pid="$(running_pid || true)"
+    hfish_log "start ok: pid=${pid} port=${PORT} families=[$(hfish_listen_families "${PORT}")] addrs=[$(hfish_listen_snapshot "${PORT}")]"
+    if [ "$(hfish_opt_ipv6)" = "1" ]; then
+        printf 'HFish 已启动，管理台地址 https://<NAS地址>:%s/web/ （已开启 IPv6 双栈监听，IPv4 与 IPv6 均可访问；默认账号 admin / HFish2021）。\n' "${PORT}"
+    else
+        printf 'HFish 已启动，管理台地址 https://<NAS地址>:%s/web/ （仅 IPv4 监听；如需 IPv6 请在应用设置的网络监听里开启；默认账号 admin / HFish2021）。\n' "${PORT}"
+    fi
+    return 0
+}
+
+status_app() {
+    local pid uid
+    if pid="$(running_pid)"; then
+        uid="$(hfish_pid_uid "${pid}" 2>/dev/null)"
+        if [ "${uid}" = "0" ]; then
+            hfish_log "status: pid=${pid} running as root (not the package user)"
+            printf '检测到以 root 运行的 HFish 残留进程（PID %s），不符合非 root 运行要求。请重启本应用以回收该进程。\n' "${pid}"
+            exit 3
+        fi
+        if hfish_port_listening "${PORT}"; then
+            hfish_log "status: running pid=${pid} uid=${uid} port=${PORT}"
+            printf 'HFish 运行中（PID %s，用户 UID %s，端口 %s）。\n' "${pid}" "${uid:-?}" "${PORT}"
+            exit 0
+        fi
+        hfish_log "status: pid=${pid} alive but port ${PORT} not listening"
+        printf 'HFish 进程存在但 %s 端口未就绪。\n' "${PORT}"
+        exit 3
+    fi
+    hfish_log "status: not running"
+    printf 'HFish 未运行。\n'
+    exit 3
+}
+
+case "${1:-}" in
+    start)
+        start_app
+        ;;
+    stop)
+        stop_app || exit 1
+        ;;
+    status)
+        status_app
+        ;;
+    *)
+        hfish_note_failure "未知参数：'${1:-<空>}'。cmd/main 仅支持 start、stop、status。"
+        exit 1
+        ;;
+esac
+
+exit 0

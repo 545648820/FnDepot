@@ -1,0 +1,248 @@
+#!/bin/bash
+# 飞牛 fnOS 生命周期脚本：install_init
+# 时机：安装应用包文件之前执行，用于快速失败的前置检查（不下载、不落盘业务文件）。
+set -u
+
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# ---------- 公共脚本 common.sh 定位（bootstrap） ----------
+# 打包时 app/ 目录被压成 app.tgz，安装流程为 install_init -> 部署应用包文件 ->
+# install_callback，因此 install_init 阶段 ${TRIM_APPDEST} 与 payload/app 都还不存在，
+# 不能把 <包根>/app/scripts 当作唯一来源。查找顺序：
+#   1) cmd/_shared            随包副本（打包脚本从 app/scripts 复制），任何阶段可用
+#   2) ${TRIM_APPDEST}/scripts 已安装的 target（install_callback 及其之后的阶段）
+#   3) ${TRIM_PKGINST_TEMP_DIR} / ${TRIM_TEMP_TPKFILE}/payload/app/scripts 安装临时解包目录
+#   4) 包根相对路径 app/scripts、scripts、target/scripts
+#   5) 以上均未命中时，解出包内 app.tgz 的 scripts 到 ${TRIM_PKGVAR}/.pkgscripts 再用
+# 先要求"同目录还具备指定脚本"（如 hfish_install.sh），再退回仅含 common.sh 的目录，
+# 避免定位到不含安装脚本的副本目录。失败时把已尝试路径写入 TRIM_TEMP_LOGFILE。
+HFISH_COMMON_PATH=""
+HFISH_LOCATE_TRIED=""
+
+hfish_locate_record() {
+    HFISH_LOCATE_TRIED="${HFISH_LOCATE_TRIED}${1} "
+}
+
+hfish_locate_ok() {
+    # $1 目录；$2 可选：必须同时存在的脚本名
+    [ -n "${1:-}" ] || return 1
+    [ -f "$1/common.sh" ] || return 1
+    [ -z "${2:-}" ] || [ -f "$1/$2" ] || return 1
+    HFISH_COMMON_PATH="$(cd "$1" && pwd)/common.sh"
+    return 0
+}
+
+hfish_locate_try_tgz() {
+    local tgz="${1:-}" dest="${2:-}" need="${3:-}"
+    [ -n "${tgz}" ] || return 1
+    [ -f "${tgz}" ] || return 1
+    command -v tar >/dev/null 2>&1 || return 1
+    mkdir -p "${dest}" 2>/dev/null || return 1
+    tar -xzf "${tgz}" -C "${dest}" 2>/dev/null || return 1
+    hfish_locate_ok "${dest}/scripts" "${need}"
+}
+
+hfish_locate_scan() {
+    local need="${1:-}" root parent dest="${TRIM_PKGVAR:-${TMPDIR:-/tmp}}/.pkgscripts"
+    parent="$(cd "${CMD_DIR}/.." 2>/dev/null && pwd || printf '%s' "${CMD_DIR}/..")"
+    hfish_locate_record "${CMD_DIR}/_shared"
+    hfish_locate_ok "${CMD_DIR}/_shared" "${need}" && return 0
+    hfish_locate_record "${CMD_DIR}"
+    hfish_locate_ok "${CMD_DIR}" "${need}" && return 0
+
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        hfish_locate_record "${TRIM_APPDEST}/scripts"
+        hfish_locate_ok "${TRIM_APPDEST}/scripts" "${need}" && return 0
+    fi
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app/scripts"
+        hfish_locate_ok "${root}/app/scripts" "${need}" && return 0
+        hfish_locate_record "${root}/payload/app/scripts"
+        hfish_locate_ok "${root}/payload/app/scripts" "${need}" && return 0
+    done
+
+    hfish_locate_record "${parent}/scripts"
+    hfish_locate_ok "${parent}/scripts" "${need}" && return 0
+    hfish_locate_record "${parent}/target/scripts"
+    hfish_locate_ok "${parent}/target/scripts" "${need}" && return 0
+    hfish_locate_record "${dest}/scripts"
+    hfish_locate_ok "${dest}/scripts" "${need}" && return 0
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}" "${parent}/payload"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app.tgz"
+        hfish_locate_try_tgz "${root}/app.tgz" "${dest}" "${need}" && return 0
+    done
+
+    return 1
+}
+
+hfish_locate_common() {
+    # $1 可选：除 common.sh 外必须在同目录存在的脚本名
+    local need="${1:-}"
+    HFISH_COMMON_PATH=""
+    HFISH_LOCATE_TRIED=""
+    if [ -n "${need}" ]; then
+        hfish_locate_scan "${need}" && return 0
+        HFISH_LOCATE_TRIED=""
+    fi
+    hfish_locate_scan ""
+}
+
+if ! hfish_locate_common; then
+    _msg="应用包内缺少公共脚本 common.sh，无法执行安装前检查。已尝试路径：${HFISH_LOCATE_TRIED}应用包可能不完整，请重新下载安装包后重试。"
+    printf '%s\n' "${_msg}" >&2
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "${_msg}" >> "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "${HFISH_COMMON_PATH}"
+SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
+
+fail() { hfish_fail "$1"; exit 1; }
+
+# 挂接诊断 trap 并开始记录阶段日志（固定文件 ${TRIM_PKGVAR}/install-debug.log）
+hfish_install_traps
+hfish_diag_begin "install_init"
+hfish_diag_env "install_init"
+
+probe_remote() {
+    local url="$1" t0 rc now
+    t0="$(date +%s 2>/dev/null || printf '0')"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsIL --connect-timeout 15 --max-time 60 -o /dev/null "${url}" >>"${HFISH_INFO_LOG}" 2>&1
+        rc=$?
+        now="$(date +%s 2>/dev/null || printf '0')"
+        if [ "${rc}" -eq 0 ]; then
+            hfish_diag "probe(head) ok: ${url} cost=$((now - t0))s"
+            return 0
+        fi
+        hfish_diag "probe(head) failed rc=${rc} cost=$((now - t0))s: ${url}"
+        curl -fsS -r 0-0 --connect-timeout 15 --max-time 60 -o /dev/null "${url}" >>"${HFISH_INFO_LOG}" 2>&1
+        rc=$?
+        now="$(date +%s 2>/dev/null || printf '0')"
+        if [ "${rc}" -eq 0 ]; then
+            hfish_diag "probe(range) ok: ${url} cost=$((now - t0))s"
+            return 0
+        fi
+        hfish_diag "probe(range) failed rc=${rc} cost=$((now - t0))s: ${url}"
+        return 1
+    fi
+    if command -v wget >/dev/null 2>&1; then
+        wget --spider -q -T 60 "${url}" >>"${HFISH_INFO_LOG}" 2>&1
+        rc=$?
+        if [ "${rc}" -eq 0 ]; then
+            hfish_diag "probe(wget) ok: ${url}"
+            return 0
+        fi
+        hfish_diag "probe(wget) failed rc=${rc}: ${url}"
+        return 1
+    fi
+    hfish_diag "probe skipped: curl 与 wget 均不存在，跳过联网可达性探测"
+    return 0
+}
+
+main() {
+    hfish_diag "install_init main enter: argv=$*"
+    [ "$(id -u 2>/dev/null)" = "0" ] \
+        || fail "安装需要以 root 执行 HFish 官方安装命令，但当前身份不是 root（当前 UID=$(id -u 2>/dev/null)）。请在应用中心重新发起安装。"
+    [ -n "${TRIM_APPDEST:-}" ] || fail "缺少环境变量 TRIM_APPDEST，无法确定应用安装目录。"
+    [ -n "${TRIM_PKGVAR:-}" ] || fail "缺少环境变量 TRIM_PKGVAR，无法确定应用数据目录。"
+
+    mkdir -p "${TRIM_PKGVAR}" 2>/dev/null \
+        || fail "无法创建应用数据目录 ${TRIM_PKGVAR}。请检查存储是否可写或剩余空间是否充足。"
+    hfish_log "install_init begin: arch=$(uname -m 2>/dev/null) appdest=${TRIM_APPDEST} pkgvar=${TRIM_PKGVAR}"
+    # 记录依赖命令清单与端口占用快照，便于安装失败后直接定位环境问题
+    hfish_diag_commands
+    hfish_diag_ports "install_init"
+
+    # 上次安装若在官方 install.sh 阶段被外部终止（如被其 kill -9 命中），EXIT trap 不会执行，
+    # 平台侧只能看到"原因未知"。哨兵文件用于在本次安装时给出明确线索。
+    if [ -f "${HFISH_OFFICIAL_SENTINEL}" ]; then
+        hfish_log "warn: 检测到上次安装被中断：$(cat "${HFISH_OFFICIAL_SENTINEL}" 2>/dev/null)"
+        hfish_diag "detected interrupted previous install: $(cat "${HFISH_OFFICIAL_SENTINEL}" 2>/dev/null)"
+        rm -f "${HFISH_OFFICIAL_SENTINEL}" 2>/dev/null || true
+    fi
+
+    hfish_diag_begin "install_init.arch"
+    local arch
+    arch="$(hfish_detect_arch)" \
+        || fail "当前系统架构（$(uname -m 2>/dev/null)）不受支持。本应用仅支持 x86_64 与 aarch64 设备。"
+    hfish_log "install_init detected arch: ${arch}"
+    hfish_diag_end 0
+
+    hfish_diag_begin "install_init.deps"
+    local c missing=""
+    for c in tar uname bash sort; do
+        command -v "${c}" >/dev/null 2>&1 || missing="${missing} ${c}"
+    done
+    hfish_diag "required deps missing=[${missing# }]"
+    [ -z "${missing}" ] || fail "系统缺少必要命令：${missing}，无法完成安装。"
+    hfish_diag_end 0
+
+    hfish_diag_begin "install_init.disk"
+    local avail
+    avail="$(df -Pm "${TRIM_PKGVAR}" 2>/dev/null | awk 'NR==2 {print $4}')"
+    hfish_diag "df avail=[${avail}]MB path=${TRIM_PKGVAR}"
+    case "${avail}" in
+        ""|*[!0-9]*) : ;;
+        *)
+            [ "${avail}" -ge 1024 ] \
+                || fail "应用所在存储剩余空间不足：${avail}MB，安装至少需要 1024MB（安装包约 118MB，解压后约 260MB）。请清理空间后重试。"
+            ;;
+    esac
+    hfish_diag_end 0
+
+    hfish_diag_begin "install_init.link"
+    if mountpoint -q "${HFISH_LINK_DIR}" 2>/dev/null; then
+        fail "${HFISH_LINK_DIR} 已是挂载点，可能已存在其它 HFish 安装。为避免覆盖现有数据，安装已中止。"
+    fi
+    if [ -e "${HFISH_LINK_DIR}" ] && [ ! -L "${HFISH_LINK_DIR}" ] && [ -d "${HFISH_LINK_DIR}" ] \
+        && [ -n "$(ls -A "${HFISH_LINK_DIR}" 2>/dev/null)" ]; then
+        fail "系统目录 ${HFISH_LINK_DIR} 已存在且非空（可能已安装其它 HFish），为避免覆盖现有数据，安装已中止；请先备份并移走该目录后重试。"
+    fi
+    hfish_diag_end 0
+
+    hfish_diag_begin "install_init.package"
+
+    if [ -n "${wizard_package_path:-}" ]; then
+        case "${wizard_package_path}" in
+            *..*) fail "本地安装包路径不允许包含 '..'：${wizard_package_path}" ;;
+            /*) : ;;
+            *) fail "本地安装包路径必须是绝对路径：${wizard_package_path}" ;;
+        esac
+        [ -f "${wizard_package_path}" ] || fail "向导指定的本地安装包不存在：${wizard_package_path}"
+        [ -r "${wizard_package_path}" ] || fail "向导指定的本地安装包不可读：${wizard_package_path}"
+        hfish_log "install_init will use local package: ${wizard_package_path}"
+        hfish_diag_end 0
+        printf '安装前检查通过；将从本地安装包安装：%s\n' "${wizard_package_path}"
+        return 0
+    fi
+
+    local version base url
+    version="$(hfish_resolve_version)" \
+        || fail "向导中的 HFish 版本号不合法：${wizard_hfish_version:-<空>}，请填写形如 3.3.6 的版本号。"
+    base="$(hfish_resolve_base)" \
+        || fail "官方下载地址前缀不合法：${wizard_download_base:-<空>}，请填写 http(s) 开头的地址。"
+    url="${base}/$(hfish_package_name "${version}" "${arch}")"
+    hfish_log "install_init probing ${url}"
+    hfish_diag_end 0
+
+    hfish_diag_begin "install_init.probe"
+    if ! probe_remote "${url}"; then
+        fail "无法访问 HFish 安装包地址：${url}。请确认设备可访问外网（或在安装向导 wizard_package_path 指定已下载的官方安装包）后重试。"
+    fi
+    hfish_diag_end 0
+
+    printf '安装前检查通过；将联网安装 HFish %s（%s）。\n' "${version}" "${arch}"
+    hfish_log "install_init ok: ${url}"
+    return 0
+}
+
+main
+rc=$?
+hfish_diag_end "${rc}"
+exit "${rc}"

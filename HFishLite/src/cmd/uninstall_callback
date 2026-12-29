@@ -1,0 +1,66 @@
+#!/bin/bash
+# 飞牛 fnOS 生命周期脚本：uninstall_callback
+# 时机：应用文件已移除后执行；做残留收尾。此时应用目录已不存在，脚本自包含。
+# 处理：解除仍指向本应用数据目录的 /usr/share/hfish 软链、清理空目录。
+set -u
+
+STD_DATA_DIR=""
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    STD_DATA_DIR="${TRIM_PKGVAR%/}/hfish"
+fi
+LINK_DIR="/usr/share/hfish"
+INFO_LOG=""
+if [ -n "${TRIM_PKGVAR:-}" ]; then
+    INFO_LOG="${TRIM_PKGVAR}/info.log"
+fi
+
+log() {
+    [ -n "${INFO_LOG}" ] || return 0
+    printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$$" "$*" >> "${INFO_LOG}" 2>/dev/null || true
+}
+
+note() {
+    log "WARN: $1"
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "$1" >> "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+}
+
+resolve_path() {
+    readlink -f "$1" 2>/dev/null || printf '%s' "$1"
+}
+
+log "uninstall_callback begin"
+
+if [ "$(id -u 2>/dev/null)" != "0" ]; then
+    note "收尾阶段当前身份不是 root，未处理 ${LINK_DIR} 残留。"
+    exit 0
+fi
+
+if mountpoint -q "${LINK_DIR}" 2>/dev/null; then
+    if umount "${LINK_DIR}" 2>/dev/null; then
+        log "unmounted ${LINK_DIR}"
+    else
+        note "无法卸载挂载点 ${LINK_DIR}，请手动处理。"
+    fi
+elif [ -L "${LINK_DIR}" ]; then
+    target="$(resolve_path "${LINK_DIR}")"
+    expected="$(resolve_path "${STD_DATA_DIR}")"
+    if [ -n "${STD_DATA_DIR}" ] && [ "${target}" = "${expected}" ]; then
+        rm -f "${LINK_DIR}" 2>/dev/null && log "removed link ${LINK_DIR}" || note "移除软链 ${LINK_DIR} 失败。"
+    else
+        log "软链 ${LINK_DIR} 指向 ${target}，非本应用创建，保留。"
+    fi
+elif [ -d "${LINK_DIR}" ] && [ -z "$(ls -A "${LINK_DIR}" 2>/dev/null)" ]; then
+    rmdir "${LINK_DIR}" 2>/dev/null || true
+    log "removed empty dir ${LINK_DIR}"
+elif [ -e "${LINK_DIR}" ]; then
+    log "${LINK_DIR} 已存在且非空，保留未删。"
+fi
+
+if [ -n "${STD_DATA_DIR}" ] && [ -d "${STD_DATA_DIR}" ]; then
+    log "data dir kept: ${STD_DATA_DIR}"
+fi
+
+log "uninstall_callback finished"
+exit 0

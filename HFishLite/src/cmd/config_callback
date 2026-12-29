@@ -1,0 +1,186 @@
+#!/bin/bash
+# 飞牛 fnOS 生命周期脚本：config_callback
+# 用户修改配置后执行：确保 config.toml 中的 web_addr / api_addr 与 manifest 声明端口一致。
+set -u
+
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# ---------- 公共脚本 common.sh 定位（bootstrap） ----------
+# 打包时 app/ 目录被压成 app.tgz，安装流程为 install_init -> 部署应用包文件 ->
+# install_callback，因此 install_init 阶段 ${TRIM_APPDEST} 与 payload/app 都还不存在，
+# 不能把 <包根>/app/scripts 当作唯一来源。查找顺序：
+#   1) cmd/_shared            随包副本（打包脚本从 app/scripts 复制），任何阶段可用
+#   2) ${TRIM_APPDEST}/scripts 已安装的 target（install_callback 及其之后的阶段）
+#   3) ${TRIM_PKGINST_TEMP_DIR} / ${TRIM_TEMP_TPKFILE}/payload/app/scripts 安装临时解包目录
+#   4) 包根相对路径 app/scripts、scripts、target/scripts
+#   5) 以上均未命中时，解出包内 app.tgz 的 scripts 到 ${TRIM_PKGVAR}/.pkgscripts 再用
+# 先要求"同目录还具备指定脚本"（如 hfish_install.sh），再退回仅含 common.sh 的目录，
+# 避免定位到不含安装脚本的副本目录。失败时把已尝试路径写入 TRIM_TEMP_LOGFILE。
+HFISH_COMMON_PATH=""
+HFISH_LOCATE_TRIED=""
+
+hfish_locate_record() {
+    HFISH_LOCATE_TRIED="${HFISH_LOCATE_TRIED}${1} "
+}
+
+hfish_locate_ok() {
+    # $1 目录；$2 可选：必须同时存在的脚本名
+    [ -n "${1:-}" ] || return 1
+    [ -f "$1/common.sh" ] || return 1
+    [ -z "${2:-}" ] || [ -f "$1/$2" ] || return 1
+    HFISH_COMMON_PATH="$(cd "$1" && pwd)/common.sh"
+    return 0
+}
+
+hfish_locate_try_tgz() {
+    local tgz="${1:-}" dest="${2:-}" need="${3:-}"
+    [ -n "${tgz}" ] || return 1
+    [ -f "${tgz}" ] || return 1
+    command -v tar >/dev/null 2>&1 || return 1
+    mkdir -p "${dest}" 2>/dev/null || return 1
+    tar -xzf "${tgz}" -C "${dest}" 2>/dev/null || return 1
+    hfish_locate_ok "${dest}/scripts" "${need}"
+}
+
+hfish_locate_scan() {
+    local need="${1:-}" root parent dest="${TRIM_PKGVAR:-${TMPDIR:-/tmp}}/.pkgscripts"
+    parent="$(cd "${CMD_DIR}/.." 2>/dev/null && pwd || printf '%s' "${CMD_DIR}/..")"
+    hfish_locate_record "${CMD_DIR}/_shared"
+    hfish_locate_ok "${CMD_DIR}/_shared" "${need}" && return 0
+    hfish_locate_record "${CMD_DIR}"
+    hfish_locate_ok "${CMD_DIR}" "${need}" && return 0
+
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        hfish_locate_record "${TRIM_APPDEST}/scripts"
+        hfish_locate_ok "${TRIM_APPDEST}/scripts" "${need}" && return 0
+    fi
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app/scripts"
+        hfish_locate_ok "${root}/app/scripts" "${need}" && return 0
+        hfish_locate_record "${root}/payload/app/scripts"
+        hfish_locate_ok "${root}/payload/app/scripts" "${need}" && return 0
+    done
+
+    hfish_locate_record "${parent}/scripts"
+    hfish_locate_ok "${parent}/scripts" "${need}" && return 0
+    hfish_locate_record "${parent}/target/scripts"
+    hfish_locate_ok "${parent}/target/scripts" "${need}" && return 0
+    hfish_locate_record "${dest}/scripts"
+    hfish_locate_ok "${dest}/scripts" "${need}" && return 0
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}" "${parent}/payload"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app.tgz"
+        hfish_locate_try_tgz "${root}/app.tgz" "${dest}" "${need}" && return 0
+    done
+
+    return 1
+}
+
+hfish_locate_common() {
+    # $1 可选：除 common.sh 外必须在同目录存在的脚本名
+    local need="${1:-}"
+    HFISH_COMMON_PATH=""
+    HFISH_LOCATE_TRIED=""
+    if [ -n "${need}" ]; then
+        hfish_locate_scan "${need}" && return 0
+        HFISH_LOCATE_TRIED=""
+    fi
+    hfish_locate_scan ""
+}
+
+if ! hfish_locate_common; then
+    _msg="找不到公共脚本 common.sh，无法应用配置变更。已尝试路径：${HFISH_LOCATE_TRIED}请重新安装应用。"
+    printf '%s\n' "${_msg}" >&2
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "${_msg}" >> "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "${HFISH_COMMON_PATH}"
+SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
+
+CFG="${HFISH_DATA_DIR}/config.toml"
+
+# 1) 解析并持久化监听策略（IPv6 开关、监听地址）
+ipv6="$(hfish_opt_ipv6)"
+if ! bind="$(hfish_opt_bind)"; then
+    # hfish_opt_bind 内部调用 hfish_validate_bind，失败原因放在 HFISH_BIND_ERROR
+    why="${HFISH_BIND_ERROR:-地址格式不合法}"
+    hfish_fail "监听地址不合法：'${wizard_bind_addr:-<空>}'（原因：${why}）。请选择「自动（全部网卡）」、本机网卡的 IPv4 地址（如 192.168.1.10）或「仅本机 127.0.0.1」；只支持 IPv4，且不要填写端口，端口由应用固定为 ${HFISH_WEB_PORT}/${HFISH_API_PORT}。"
+    exit 1
+fi
+# 1.0.9：所选网卡地址必须真实存在于本机。保存时就回退而不是写出一个注定监听失败的
+# web_addr —— 后者会让应用重启后管理台彻底不可达，且用户看不到原因。
+if [ -n "${bind}" ] && ! hfish_iface_has_addr "${bind}"; then
+    hfish_log "config_callback: 所选监听网卡地址 ${bind} 不在本机（当前可用：[$(hfish_iface_ipv4_list)]），回退为「自动（全部网卡）」"
+    printf '提示：所选监听地址 %s 当前不在本机（当前可用网卡 IPv4：%s），已自动改为「自动（全部网卡）」。如需只暴露单块网卡，请选择列表中存在的地址。\n' \
+        "${bind}" "$(hfish_iface_ipv4_list)"
+    wizard_bind_addr="auto"
+    wizard_bind_custom=""
+    bind=""
+fi
+hfish_state_set ipv6 "${ipv6}" || hfish_log "warn: 写入监听策略（ipv6）失败"
+# 状态文件沿用旧口径：空 host 的「自动」记为 0.0.0.0，指定网卡则记该 IPv4
+hfish_state_set bind_addr "$([ -n "${bind}" ] && printf '%s' "${bind}" || printf '%s' "${HFISH_DEFAULT_BIND}")" \
+    || hfish_log "warn: 写入监听策略（bind_addr）失败"
+
+# 2) 先算出即将写入的地址并逐条校验，非法地址不允许落盘（1.0.6）
+web_addr="$(hfish_web_listen_addr)" \
+    || { hfish_fail "无法生成管理台监听地址（监听地址='${wizard_bind_addr:-<空>}'，端口 ${HFISH_WEB_PORT}），请重新选择监听地址。"; exit 1; }
+api_addr="$(hfish_api_listen_addr)" \
+    || { hfish_fail "无法生成节点通信监听地址（端口 ${HFISH_API_PORT}）。"; exit 1; }
+for _pair in "web_addr=${web_addr}" "api_addr=${api_addr}"; do
+    _key="${_pair%%=*}"
+    _val="${_pair#*=}"
+    if ! why="$(hfish_validate_listen_addr "${_val}" "${_key}")"; then
+        hfish_fail "生成的监听地址非法（${_key}=\"${_val}\"，原因：${why}），已中止配置写入。当前可用网卡 IPv4：[$(hfish_iface_ipv4_list)]，请在应用设置里重新选择监听地址后重试。"
+        exit 1
+    fi
+done
+
+if [ ! -f "${CFG}" ]; then
+    hfish_log "config_callback: 配置文件尚不存在，跳过（将在首次安装时生成）；已记录策略 ipv6=${ipv6} bind=${bind} expect_web=${web_addr} expect_api=${api_addr}"
+    exit 0
+fi
+
+# 3) 立即按新策略重写 web_addr / api_addr
+if hfish_apply_listen_config; then
+    v6only="$(hfish_bindv6only)"
+    v6sup="$(hfish_ipv6_support)"
+    hfish_log "config_callback: 监听策略已生效 ipv6=${ipv6} bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\" bindv6only=${v6only} ipv6_support=${v6sup}"
+    # 用户已显式提交新的监听选择，清掉上一次启动的网卡回退标记，让本次选择真正生效
+    rm -f "${HFISH_BIND_FALLBACK_FILE}" 2>/dev/null || true
+    # 网卡候选注入（1.0.9）：保存设置时按当前网卡刷新「监听地址」下拉候选，
+    # 下次打开设置页即可看到最新的网卡列表（控件不支持页面加载时枚举网卡）。
+    hfish_inject_bind_options "config" \
+        || hfish_log "warn: 保存时网卡候选刷新未生效，页面使用静态候选 + 手动填写"
+    printf '监听配置已更新：IPv6 %s，监听地址 %s，已写入 %s（web_addr = "%s"，api_addr = "%s"）。重启应用后生效。\n' \
+        "$([ "${ipv6}" = "1" ] && printf '已开启' || printf '已关闭')" \
+        "$([ -n "${bind}" ] && printf '%s（仅该网卡）' "${bind}" || printf '自动（全部网卡）')" \
+        "${CFG}" "${web_addr}" "${api_addr}"
+    if [ -n "${bind}" ]; then
+        printf '说明：管理台只在本机 %s 上监听；节点通信端口 %s 不受影响（api_addr 保持 host 留空，否则 HFish 拼出的内置节点上报地址无法解析）。若该地址之后从网卡上消失，应用启动时会自动回退为「自动（全部网卡）」并记录日志。\n' \
+            "${bind}" "${HFISH_API_PORT}"
+        if [ "${ipv6}" = "1" ]; then
+            printf '提示：已指定监听网卡，管理台只在该 IPv4 地址上可访问，IPv6 地址无法访问管理台；如需 IPv6 访问，请把监听地址改为「自动（全部网卡）」。\n'
+        fi
+    elif [ "${ipv6}" = "1" ]; then
+        printf '双栈说明：IPv6 开启时写入 host 留空的 ":端口"，由 HFish（Go 运行时）建立双栈监听，IPv4 与 IPv6 地址都可访问，这也是官方 config.init.toml 的写法。\n'
+        if [ "${v6only}" = "1" ]; then
+            printf '注意：本机内核 net.ipv6.bindv6only=1。空 host 写法仍由 Go 显式设置 IPV6_V6ONLY=0，可保持 IPv4+IPv6 双栈；不要手工把配置改成 "[::]:%s"，该写法在 bindv6only=1 下会只监听 IPv6，导致平台 IPv4 健康检查失败。若确需只开 IPv6，请在防火墙层限制，而不是改写监听地址。\n' "${HFISH_WEB_PORT}"
+        fi
+        if [ "${v6sup}" != "yes" ]; then
+            printf '注意：未检测到系统 IPv6 支持（/proc/net/if_inet6 不存在）。此时双栈监听会自动退化为仅 IPv4，IPv6 地址不可访问，请先在内核/网络设置中启用 IPv6。\n'
+        fi
+    else
+        printf '当前仅监听 IPv4：写入 host 留空的 ":端口"，由 Go 使用 IPv4 通配（0.0.0.0）监听，不对外开放 IPv6。如需 IPv6，请在本页开启 IPv6 开关并重启应用。\n'
+    fi
+else
+    hfish_fail "写入 ${CFG} 监听配置失败，请检查数据目录权限。"
+    exit 1
+fi
+
+exit 0

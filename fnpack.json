@@ -289,6 +289,43 @@
           }
         }
       }
+    },
+    "HFishLite": {
+      "display_name": "HFish 蜜罐（轻量版）",
+      "desc": "微步在线 HFish 威胁情报蜜罐集群管理系统（3.3.6）的飞牛 fnOS 轻量封装版：包内不内置 HFish 程序文件，安装阶段按设备架构（x86_64→linux-amd64、aarch64→linux-arm64）从官方分发地址获取安装包并执行官方安装命令，下载失败按原因分类记录并可回退备用源。管理台走 HTTPS 4433，节点通信使用 4434（由 HFish 自身监听，manifest 仅声明 4433）；默认账号 admin / HFish2021，首次登录后请立即修改。以应用专属低权限用户 HFishLite 运行，运行数据保存在 /var/apps/HFishLite/var/hfish 并软链接到 /usr/share/hfish。运行设置只含「网络监听」：IPv6 开关、监听地址下拉（自动全部网卡 / 仅本机 / 具体网卡 IPv4 / 手动填写），所选网卡地址消失时启动自动回退为「自动」。因非 root 运行无法绑定 1024 以下端口，自带 Tomcat(80)、TCP(135) 蜜罐会显示「蜜罐部分离线」，属预期现象。不接入飞牛统一网关，桌面入口与浏览器访问均为 HTTPS 4433 直连。仅限自有网络或已获授权的防护与安全测试场景使用。",
+      "platform": [
+        "all"
+      ],
+      "categories": [
+        "系统工具"
+      ],
+      "icon_url": "HFishLite/icon.png",
+      "preview_urls": [
+        "HFishLite/previews/preview_1_network.png"
+      ],
+      "readme_url": "HFishLite/README.md",
+      "maintainer": "w5456448820",
+      "maintainer_url": "https://github.com/w5456448820",
+      "distributor": "w5456448820",
+      "distributor_url": "https://github.com/w5456448820",
+      "run_as": "root",
+      "install_type": "",
+      "is_docker": false,
+      "service_port": "4433",
+      "releases": {
+        "1.0.9": {
+          "changelog": "精简「运行设置」页面文案（约 640 字压到约 200 字，只保留功能说明与填写要求），并把监听地址由输入框改为下拉：默认「自动（全部网卡）」，另含「127.0.0.1（仅本机访问）」、本机各网卡 IPv4（带网卡名）与「手动填写网卡地址…」兜底项，手动值仅接受 IPv4 且不允许带端口；候选项在安装、升级、保存设置与每次启动时按当前网卡注入，注入失败只记 warn 日志不阻断安装与启动。选定具体网卡时管理台写 <IP>:4433、自动时写 :4433，节点通信 api_addr 恒为 :4434（HFish 用 https://127.0.0.1 + api_addr 拼接内置节点上报地址，带 host 会使内置节点永久离线）。所选网卡地址在启动时已不在本机时自动回退「自动（全部网卡）」并写 bind heal 日志、落回退标记防平台重复注入旧地址，保存设置时清除标记。非 root 运行无法绑定 1024 以下端口，Tomcat(80)、TCP(135) 蜜罐显示「蜜罐部分离线」属预期。验证：13 个生命周期脚本 bash -n 全通过、监听地址与自愈模拟 42 项 0 失败、包结构与内容核验 126 项 0 失败；manifest checksum 与 app.tgz MD5 一致（3af00f5f55444348996252ed9764bbe4），META-INF 3 项 RSA-SHA256 签名完整。",
+          "updated_at": "2026-12-29T09:46:11+08:00",
+          "os_min_version": "0.0.1",
+          "packages": {
+            "all": {
+              "download_url": "HFishLite/HFishLite1.0.9.fpk",
+              "sha256": "5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275",
+              "size": 137538
+            }
+          }
+        }
+      }
     }
   }
 }

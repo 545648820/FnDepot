@@ -1,0 +1,123 @@
+#!/bin/bash
+# 飞牛 fnOS 生命周期脚本：uninstall_init
+# 时机：卸载时在移除应用文件之前执行；负责执行 HFish 卸载命令。
+# 策略：尽最大努力完成进程停止、crontab 与 /etc/profile 回滚、软链解除；异常只记录告警，不阻断卸载。
+set -u
+
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# ---------- 公共脚本 common.sh 定位（bootstrap） ----------
+# 打包时 app/ 目录被压成 app.tgz，安装流程为 install_init -> 部署应用包文件 ->
+# install_callback，因此 install_init 阶段 ${TRIM_APPDEST} 与 payload/app 都还不存在，
+# 不能把 <包根>/app/scripts 当作唯一来源。查找顺序：
+#   1) cmd/_shared            随包副本（打包脚本从 app/scripts 复制），任何阶段可用
+#   2) ${TRIM_APPDEST}/scripts 已安装的 target（install_callback 及其之后的阶段）
+#   3) ${TRIM_PKGINST_TEMP_DIR} / ${TRIM_TEMP_TPKFILE}/payload/app/scripts 安装临时解包目录
+#   4) 包根相对路径 app/scripts、scripts、target/scripts
+#   5) 以上均未命中时，解出包内 app.tgz 的 scripts 到 ${TRIM_PKGVAR}/.pkgscripts 再用
+# 先要求"同目录还具备指定脚本"（如 hfish_install.sh），再退回仅含 common.sh 的目录，
+# 避免定位到不含安装脚本的副本目录。失败时把已尝试路径写入 TRIM_TEMP_LOGFILE。
+HFISH_COMMON_PATH=""
+HFISH_LOCATE_TRIED=""
+
+hfish_locate_record() {
+    HFISH_LOCATE_TRIED="${HFISH_LOCATE_TRIED}${1} "
+}
+
+hfish_locate_ok() {
+    # $1 目录；$2 可选：必须同时存在的脚本名
+    [ -n "${1:-}" ] || return 1
+    [ -f "$1/common.sh" ] || return 1
+    [ -z "${2:-}" ] || [ -f "$1/$2" ] || return 1
+    HFISH_COMMON_PATH="$(cd "$1" && pwd)/common.sh"
+    return 0
+}
+
+hfish_locate_try_tgz() {
+    local tgz="${1:-}" dest="${2:-}" need="${3:-}"
+    [ -n "${tgz}" ] || return 1
+    [ -f "${tgz}" ] || return 1
+    command -v tar >/dev/null 2>&1 || return 1
+    mkdir -p "${dest}" 2>/dev/null || return 1
+    tar -xzf "${tgz}" -C "${dest}" 2>/dev/null || return 1
+    hfish_locate_ok "${dest}/scripts" "${need}"
+}
+
+hfish_locate_scan() {
+    local need="${1:-}" root parent dest="${TRIM_PKGVAR:-${TMPDIR:-/tmp}}/.pkgscripts"
+    parent="$(cd "${CMD_DIR}/.." 2>/dev/null && pwd || printf '%s' "${CMD_DIR}/..")"
+    hfish_locate_record "${CMD_DIR}/_shared"
+    hfish_locate_ok "${CMD_DIR}/_shared" "${need}" && return 0
+    hfish_locate_record "${CMD_DIR}"
+    hfish_locate_ok "${CMD_DIR}" "${need}" && return 0
+
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        hfish_locate_record "${TRIM_APPDEST}/scripts"
+        hfish_locate_ok "${TRIM_APPDEST}/scripts" "${need}" && return 0
+    fi
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app/scripts"
+        hfish_locate_ok "${root}/app/scripts" "${need}" && return 0
+        hfish_locate_record "${root}/payload/app/scripts"
+        hfish_locate_ok "${root}/payload/app/scripts" "${need}" && return 0
+    done
+
+    hfish_locate_record "${parent}/scripts"
+    hfish_locate_ok "${parent}/scripts" "${need}" && return 0
+    hfish_locate_record "${parent}/target/scripts"
+    hfish_locate_ok "${parent}/target/scripts" "${need}" && return 0
+    hfish_locate_record "${dest}/scripts"
+    hfish_locate_ok "${dest}/scripts" "${need}" && return 0
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}" "${parent}/payload"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app.tgz"
+        hfish_locate_try_tgz "${root}/app.tgz" "${dest}" "${need}" && return 0
+    done
+
+    return 1
+}
+
+hfish_locate_common() {
+    # $1 可选：除 common.sh 外必须在同目录存在的脚本名
+    local need="${1:-}"
+    HFISH_COMMON_PATH=""
+    HFISH_LOCATE_TRIED=""
+    if [ -n "${need}" ]; then
+        hfish_locate_scan "${need}" && return 0
+        HFISH_LOCATE_TRIED=""
+    fi
+    hfish_locate_scan ""
+}
+
+if ! hfish_locate_common "hfish_uninstall.sh"; then
+    _msg="找不到公共脚本 common.sh，已跳过 HFish 卸载命令。已尝试路径：${HFISH_LOCATE_TRIED}"
+    printf '%s\n' "${_msg}" >&2
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "${_msg}" >> "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+    exit 0
+fi
+# shellcheck source=/dev/null
+. "${HFISH_COMMON_PATH}"
+SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
+
+mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || true
+hfish_log "uninstall_init begin"
+
+if [ "$(id -u 2>/dev/null)" != "0" ]; then
+    hfish_note_failure "卸载阶段当前身份不是 root，无法停止 HFish 进程与解除 ${HFISH_LINK_DIR} 软链，请手动收尾。"
+else
+    if [ -f "${SCRIPT_DIR}/hfish_uninstall.sh" ]; then
+        if ! bash "${SCRIPT_DIR}/hfish_uninstall.sh"; then
+            hfish_note_failure "HFish 卸载命令返回失败，请检查 ${HFISH_INFO_LOG} 后手动收尾（进程、crontab、${HFISH_LINK_DIR}）。"
+        fi
+    else
+        hfish_note_failure "卸载脚本缺失：${SCRIPT_DIR}/hfish_uninstall.sh，已跳过 HFish 卸载命令。"
+    fi
+fi
+
+hfish_log "uninstall_init finished"
+# 卸载流程不因收尾告警中断，保证用户能完成卸载
+exit 0

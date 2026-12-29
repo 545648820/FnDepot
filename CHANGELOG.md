@@ -4,6 +4,39 @@
 
 本仓库含多个应用，版本条目标题形如 `[<应用标识> <版本>]`；`[1.2.6]` 及更早的条目均属应用 `zjhsql`。
 
+## [HFishLite 1.0.9] - 2026-12-29
+
+### 新增
+
+- 应用 `HFishLite`（HFish 蜜罐（轻量版））首次发布：把微步在线 HFish 3.3.6 封装为飞牛 fnOS 应用的轻量版本。与 `HFish` 不同，本包**不内置 HFish 程序文件**：安装阶段按 `uname -m` 从官方分发地址获取 `linux-amd64` / `linux-arm64` 安装包并执行官方安装命令，下载失败按原因分类（域名解析、证书校验、HTTP 状态、超时、体积、SHA256 不符等）写入 `/var/apps/HFishLite/var/install-debug.log` 并可回退备用源与 `wget` 通道。
+- 以应用专属低权限用户 `HFishLite` 运行管理台与业务进程（包内 `config/privilege` 的 `run-as` 为 `root`，root 仅承担安装/卸载系统集成等特权步骤，启动前回收 root 残留并拒绝以 UID 0 启动，`fnpack.json` 的 `run_as` 同步登记为 `root`）；管理台 HTTPS 4433，节点通信 4434 由 HFish 自身监听，`manifest` 仅声明 4433；运行数据位于 `/var/apps/HFishLite/var/hfish` 并软链接到 `/usr/share/hfish`。
+- 「应用设置 → 运行设置」只有一个步骤「网络监听」：`wizard_enable_ipv6`（`switch`，默认 `false`）、`wizard_bind_addr`（`select`，默认 `auto`，选项含「自动（全部网卡）」「127.0.0.1（仅本机访问）」、本机各网卡 IPv4 与「手动填写网卡地址...」）、`wizard_bind_custom`（`text`，仅接受 IPv4、不允许带端口）。网卡候选由 `hfish_inject_bind_options` 在安装、升级、保存设置与每次启动时注入，注入失败只记 `warn` 日志并保留静态候选与手动填写。
+- `fnpack.json` 新增 `apps.HFishLite` 条目（`platform` 为 `all`、`categories` 为 `系统工具`、`run_as` 为 `root`（与包内 `config/privilege` 一致）、`service_port` 为 `4433`、`preview_urls` 指向 `HFishLite/previews/preview_1_network.png`），版本 `1.0.9` 登记 `packages.all`，`download_url` 为仓库相对路径 `HFishLite/HFishLite1.0.9.fpk`；仓库新增 `HFishLite/{README.md, CHANGELOG.md, HFishLite1.0.9.fpk, icon.png, previews/, src/}`，`src/` 为 FPK 工程源码（`manifest`、`cmd/`、`config/`、`wizard/`、`app/scripts`、`app/ui`、`ICON*.PNG`、工程 `README.md`）。
+- README 应用总表新增 HFishLite 一行，「目录结构」补充 `HFishLite/` 目录树；本版本同时打 `v1.0.9` tag 并创建 GitHub Release（Latest），上传 `HFishLite1.0.9.fpk` 资产。
+
+### 变更
+
+- 「运行设置」文案精简：只保留功能说明与填写要求，管理台端口说明与低端口蜜罐说明合并为一条，页面文字由约 640 字压缩到约 200 字；删除 `config.toml` 写法、Go 双栈实现细节、`manifest` 元信息、`ss` / `curl` 验证命令等面向开发者的内容。
+- 监听地址由输入框改为下拉；选定具体网卡时 `web_addr` 写 `"<IP>:4433"`，自动时写 `":4433"`；`api_addr` 恒为 `":4434"`（HFish 3.3.6 用 `"https://127.0.0.1" + api_addr` 拼接内置节点上报地址，带 host 会使内置节点永久离线）。
+- 启动自愈：所选网卡地址在启动时已不在本机（网卡下线、DHCP 换址）时自动回退「自动（全部网卡）」并写 `bind heal` 日志，落回退标记（`HFISH_BIND_FALLBACK_FILE`）防止平台重复注入旧地址；保存设置时清除标记并刷新候选。
+
+### 低端口蜜罐
+
+- 应用以非 root 用户运行，无法绑定 1024 以下端口，不申请任何文件能力（不使用 `setcap`）。HFish 自带的 `Tomcat(80)`、`TCP(135)` 蜜罐保持启用但不会监听成功，控制台显示「蜜罐部分离线」属预期现象，应关闭这两个蜜罐或改用高位端口。
+
+### 不接入飞牛统一网关
+
+- 包内不含 `gateway.py` / `gateway_watchdog.sh`，`cmd/main` 无网关启停逻辑，`app/ui/config` 无 `gatewayPrefix` / `gatewaySocket`（桌面入口为 `https` / `4433` / `/web/`），`manifest` 无 `install_dep_apps`，`os_min_version` 为 `0.0.1`。
+
+### 验证
+
+- 包体：`HFishLite1.0.9.fpk` 大小 `137538` 字节，SHA256 `5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275`。
+- 结构：tar 条目 28 项，含 `app.tgz`（`60591` 字节）、`cmd/*`（9 个生命周期脚本与 `_shared/common.sh`）、`config/{privilege, resource}`、`ICON.PNG`、`ICON_256.PNG`、`manifest`、`wizard/{config, install, upgrade, uninstall}`、`META-INF/{checksums.json, developer.crt, signature.json}`；`manifest.checksum` 为 `3af00f5f55444348996252ed9764bbe4`，与包内 `app.tgz` 的 MD5 一致；签名算法 `RSA-SHA256`，`META-INF/developer.crt` 与 `HFish` 同一开发者证书（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`）。
+- 内容：`app.tgz` 顶层为 `config`、`scripts`、`ui`；`manifest` 为 `appname=HFishLite`、`version=1.0.9`、`display_name=HFish 蜜罐（轻量版）`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`；`wizard/config` 单一步骤共 3 个字段，`select` 静态选项为 `auto` / `127.0.0.1` / `custom` 并在运行时注入本机 IPv4 候选。
+- 脚本与逻辑：13 个生命周期脚本 `bash -n` 全部通过（失败 0）；监听地址与启动自愈模拟 42 项通过、失败 0；包结构与内容核验 126 项通过、失败 0。
+- 预览图：`previews/preview_1_network.png` 为「运行设置 → 网络监听」改版后页面，2650×1922 px。
+- 未完成：尚未在 fnOS 实机执行安装与升级验证，安装阶段联网下载成功率、4434 端口防火墙放行与实机蜜罐状态以实机结果为准。
+
 ## [HFish 1.0.0] - 2026-12-25
 
 ### 新增

@@ -1,0 +1,60 @@
+[
+  {
+    "stepTitle": "安装须知",
+    "items": [
+      {
+        "type": "tips",
+        "helpText": "本应用不内置 HFish 程序文件。安装时会联网从 HFish 官方分发地址下载与当前 CPU 架构匹配的安装包（x86_64 使用 linux-amd64，aarch64 使用 linux-arm64，约 118MB），随后在应用数据目录内执行官方 install.sh 完成安装。安装完成后可用桌面图标打开 https://<NAS地址>:4433/web/ ，默认账号 admin、默认口令 HFish2021，首次登录后请立即修改。运行身份：root 仅用于一次性安装/卸载系统集成（创建 /usr/share/hfish 软链、回收官方安装脚本写入的 crontab 与 /etc/profile 行等），安装结束后管理台 4433 与节点通信 4434 等业务进程一律以应用专属低权限用户 HFishLite 运行，不会以 root 常驻。网络监听：config.toml 一律写 host 留空的 \":4433\" / \":4434\"（与官方 config.init.toml 一致）。默认 IPv6 关闭时 Go 使用 IPv4 通配，仅监听 IPv4；如需 IPv6 请在安装完成后进入「应用设置 - 网络监听」显式开启，开启后由 Go 建立 IPv4+IPv6 双栈监听。低端口蜜罐：本应用不会为 HFish 主程序授予任何提权能力（不使用 setcap），管理台与业务进程一律以非 root 用户 HFishLite 运行，因此无法绑定 1024 以下端口。HFish 自带的 Tomcat(80)、TCP(135) 等低端口蜜罐保持启用、功能不做改动，未监听成功会导致控制台显示「蜜罐部分离线」，这是非 root 运行下的预期行为：可自行关闭这两个蜜罐，或将其端口改为 1024 以上；确有需要在低端口提供服务，请由管理员通过端口转发等外部方案实现，风险自负。请勿在未获授权的网络环境中部署。程序与数据保存在应用数据目录，系统路径 /usr/share/hfish 指向该目录；卸载时默认保留数据与配置。"
+      }
+    ]
+  },
+  {
+    "stepTitle": "安装包来源",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_hfish_version",
+        "label": "HFish 版本号",
+        "initValue": "3.3.6",
+        "rules": [
+          {
+            "required": true,
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+            "message": "请填写形如 3.3.6 的版本号"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "field": "wizard_download_base",
+        "label": "官方下载地址前缀",
+        "initValue": "https://hfish.cn-bj.ufileos.com",
+        "rules": [
+          {
+            "required": true,
+            "pattern": "^https?://[^\\s]+$",
+            "message": "请填写 http(s) 开头的地址，例如 https://hfish.cn-bj.ufileos.com"
+          }
+        ]
+      },
+      {
+        "type": "text",
+        "field": "wizard_package_path",
+        "label": "本地安装包绝对路径（可选，优先使用；路径非法直接失败，文件缺失或校验不通过会自动回退联网下载）",
+        "initValue": ""
+      },
+      {
+        "type": "text",
+        "field": "wizard_sha256",
+        "label": "安装包 SHA256（可选，留空则跳过完整性校验）",
+        "initValue": "",
+        "rules": [
+          {
+            "pattern": "^([0-9a-fA-F]{64})?$",
+            "message": "请填写 64 位十六进制 SHA256，或留空"
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,154 @@
+#!/bin/bash
+# 飞牛 fnOS 生命周期脚本：install_callback
+# 时机：应用包文件安装完成后执行；负责执行 HFish 安装命令（按架构获取官方安装包并调用官方 install.sh）。
+# 幂等：目标版本已安装时安装脚本会直接跳过。
+set -u
+
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+# ---------- 公共脚本 common.sh 定位（bootstrap） ----------
+# 打包时 app/ 目录被压成 app.tgz，安装流程为 install_init -> 部署应用包文件 ->
+# install_callback，因此 install_init 阶段 ${TRIM_APPDEST} 与 payload/app 都还不存在，
+# 不能把 <包根>/app/scripts 当作唯一来源。查找顺序：
+#   1) cmd/_shared            随包副本（打包脚本从 app/scripts 复制），任何阶段可用
+#   2) ${TRIM_APPDEST}/scripts 已安装的 target（install_callback 及其之后的阶段）
+#   3) ${TRIM_PKGINST_TEMP_DIR} / ${TRIM_TEMP_TPKFILE}/payload/app/scripts 安装临时解包目录
+#   4) 包根相对路径 app/scripts、scripts、target/scripts
+#   5) 以上均未命中时，解出包内 app.tgz 的 scripts 到 ${TRIM_PKGVAR}/.pkgscripts 再用
+# 先要求"同目录还具备指定脚本"（如 hfish_install.sh），再退回仅含 common.sh 的目录，
+# 避免定位到不含安装脚本的副本目录。失败时把已尝试路径写入 TRIM_TEMP_LOGFILE。
+HFISH_COMMON_PATH=""
+HFISH_LOCATE_TRIED=""
+
+hfish_locate_record() {
+    HFISH_LOCATE_TRIED="${HFISH_LOCATE_TRIED}${1} "
+}
+
+hfish_locate_ok() {
+    # $1 目录；$2 可选：必须同时存在的脚本名
+    [ -n "${1:-}" ] || return 1
+    [ -f "$1/common.sh" ] || return 1
+    [ -z "${2:-}" ] || [ -f "$1/$2" ] || return 1
+    HFISH_COMMON_PATH="$(cd "$1" && pwd)/common.sh"
+    return 0
+}
+
+hfish_locate_try_tgz() {
+    local tgz="${1:-}" dest="${2:-}" need="${3:-}"
+    [ -n "${tgz}" ] || return 1
+    [ -f "${tgz}" ] || return 1
+    command -v tar >/dev/null 2>&1 || return 1
+    mkdir -p "${dest}" 2>/dev/null || return 1
+    tar -xzf "${tgz}" -C "${dest}" 2>/dev/null || return 1
+    hfish_locate_ok "${dest}/scripts" "${need}"
+}
+
+hfish_locate_scan() {
+    local need="${1:-}" root parent dest="${TRIM_PKGVAR:-${TMPDIR:-/tmp}}/.pkgscripts"
+    parent="$(cd "${CMD_DIR}/.." 2>/dev/null && pwd || printf '%s' "${CMD_DIR}/..")"
+    hfish_locate_record "${CMD_DIR}/_shared"
+    hfish_locate_ok "${CMD_DIR}/_shared" "${need}" && return 0
+    hfish_locate_record "${CMD_DIR}"
+    hfish_locate_ok "${CMD_DIR}" "${need}" && return 0
+
+    if [ -n "${TRIM_APPDEST:-}" ]; then
+        hfish_locate_record "${TRIM_APPDEST}/scripts"
+        hfish_locate_ok "${TRIM_APPDEST}/scripts" "${need}" && return 0
+    fi
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app/scripts"
+        hfish_locate_ok "${root}/app/scripts" "${need}" && return 0
+        hfish_locate_record "${root}/payload/app/scripts"
+        hfish_locate_ok "${root}/payload/app/scripts" "${need}" && return 0
+    done
+
+    hfish_locate_record "${parent}/scripts"
+    hfish_locate_ok "${parent}/scripts" "${need}" && return 0
+    hfish_locate_record "${parent}/target/scripts"
+    hfish_locate_ok "${parent}/target/scripts" "${need}" && return 0
+    hfish_locate_record "${dest}/scripts"
+    hfish_locate_ok "${dest}/scripts" "${need}" && return 0
+
+    for root in "${TRIM_PKGINST_TEMP_DIR:-}" "${TRIM_TEMP_TPKFILE:-}" "${parent}" "${parent}/payload"; do
+        [ -n "${root}" ] || continue
+        hfish_locate_record "${root}/app.tgz"
+        hfish_locate_try_tgz "${root}/app.tgz" "${dest}" "${need}" && return 0
+    done
+
+    return 1
+}
+
+hfish_locate_common() {
+    # $1 可选：除 common.sh 外必须在同目录存在的脚本名
+    local need="${1:-}"
+    HFISH_COMMON_PATH=""
+    HFISH_LOCATE_TRIED=""
+    if [ -n "${need}" ]; then
+        hfish_locate_scan "${need}" && return 0
+        HFISH_LOCATE_TRIED=""
+    fi
+    hfish_locate_scan ""
+}
+
+if ! hfish_locate_common "hfish_install.sh"; then
+    _msg="应用包内缺少 scripts/common.sh 或 hfish_install.sh，无法执行安装。已尝试路径：${HFISH_LOCATE_TRIED}应用包可能不完整，请重新下载安装包后重试。"
+    printf '%s\n' "${_msg}" >&2
+    if [ -n "${TRIM_TEMP_LOGFILE:-}" ]; then
+        printf '%s\n' "${_msg}" >> "${TRIM_TEMP_LOGFILE}" 2>/dev/null || true
+    fi
+    exit 1
+fi
+# shellcheck source=/dev/null
+. "${HFISH_COMMON_PATH}"
+SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
+
+fail() { hfish_fail "$1"; exit 1; }
+
+# 挂接诊断 trap 并开始记录阶段日志（固定文件 ${TRIM_PKGVAR}/install-debug.log）
+hfish_install_traps
+hfish_diag_begin "install_callback"
+hfish_diag_env "install_callback"
+
+main() {
+    [ "$(id -u 2>/dev/null)" = "0" ] \
+        || fail "安装回调需要以 root 执行 HFish 官方安装命令，但当前身份不是 root（当前 UID=$(id -u 2>/dev/null)）。请在应用中心重新发起安装。"
+    hfish_log "install_callback begin"
+    hfish_diag_commands
+    hfish_diag_ports "install_callback"
+
+    [ -f "${SCRIPT_DIR}/hfish_install.sh" ] \
+        || fail "安装脚本缺失：${SCRIPT_DIR}/hfish_install.sh，应用包可能不完整，请重新下载安装包。"
+
+    hfish_diag_begin "install_callback.run_installer"
+    bash "${SCRIPT_DIR}/hfish_install.sh"
+    local rc=$?
+    hfish_diag_end "${rc}"
+    if [ "${rc}" -ne 0 ]; then
+        hfish_diag "installer 退出码 ${rc}；诊断日志尾部如下："
+        # 尾部内容逐行写入诊断日志（不使用同文件自读自追加的重定向，避免日志错乱）
+        while IFS= read -r _line; do
+            hfish_diag "  | ${_line}"
+        done <<EOF_TAIL
+$(tail -n 20 "${HFISH_INSTALL_LOG}" 2>/dev/null)
+EOF_TAIL
+        fail "HFish 安装命令执行失败（阶段 installer，退出码 ${rc}），请查看诊断日志 ${HFISH_INSTALL_LOG} 与应用日志 ${HFISH_INFO_LOG}。"
+    fi
+
+    # 网卡候选注入（1.0.9）：「运行设置 → 监听地址」下拉的候选来自 wizard/config 静态 options，
+    # 控件不支持页面加载时枚举网卡，因此安装完成时把本机当前 IPv4（带网卡名）写进运行时可写副本。
+    # 失败只记日志，不阻断安装；页面会退回静态候选（自动 / 127.0.0.1 / 手动填写）。
+    hfish_inject_bind_options "install" \
+        || hfish_log "warn: 网卡候选注入未生效，页面使用静态候选 + 手动填写，功能不受影响"
+
+    hfish_log "install_callback ok"
+    printf 'HFish 安装完成（架构：%s）。可在桌面点击“HFish 蜜罐”打开 https://<NAS地址>:%s/web/ 。\n' \
+        "$(hfish_detect_arch)" "${HFISH_WEB_PORT}"
+    return 0
+}
+
+main
+rc=$?
+HFISH_STAGE="install_callback"
+hfish_diag_end "${rc}"
+exit "${rc}"
