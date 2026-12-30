@@ -57,7 +57,9 @@ echo "175edc7ab1ddc6a3ab4fb0adf2764508907fc2b31d4e3f4c220f8c80c109c223  HFish_1.
 
 ## 构建
 
-打包工程不在本仓库公开，使用 `fnpack 1.3.4` 构建：
+FPK 打包工程已入库，见 [`src/`](src/README.md)（`manifest`、`wizard/install`、`cmd/*`、`config/*`、`app/ui/config`）。`app/x86` 与 `app/arm` 下为 HFish 3.3.6 官方发行版内容（约 450 MB，闭源），不入库，构建前需自行获取官方发行包并解压到对应目录。
+
+使用 `fnpack 1.3.4` 构建：
 
 ```text
 fnpack build -d ./hfish-all --cert developer.crt --key developer.key

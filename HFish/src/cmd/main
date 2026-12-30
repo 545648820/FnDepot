@@ -1,0 +1,312 @@
+#!/bin/bash
+
+PORT="${TRIM_SERVICE_PORT:-4433}"
+API_PORT="4434"
+PKGVAR="${TRIM_PKGVAR:-/var/apps/HFish/var}"
+APPDEST="${TRIM_APPDEST:-/var/apps/HFish/target}"
+
+DATA_DIR="${PKGVAR}/hfish"
+LINK_DIR="/usr/share/hfish"
+LOG_FILE="${PKGVAR}/info.log"
+PID_FILE="${PKGVAR}/app.pid"
+SERVER_BIN="server"
+
+# Web 监听地址：固定对外监听 0.0.0.0，直连 https://<nas-ip>:4433/web/
+WEB_BIND="${HFISH_WEB_BIND:-0.0.0.0}"
+
+ARCH_DIR=""
+SRC_DIR=""
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+detect_arch() {
+    case "$(uname -m 2>/dev/null)" in
+    x86_64 | amd64)
+        echo "x86"
+        return 0
+        ;;
+    aarch64 | arm64)
+        echo "arm"
+        return 0
+        ;;
+    esac
+    case "${TRIM_SYS_ARCH}" in
+    aarch64 | arm64)
+        echo "arm"
+        return 0
+        ;;
+    x86_64 | amd64)
+        echo "x86"
+        return 0
+        ;;
+    esac
+    echo ""
+}
+
+resolve_payload() {
+    ARCH_DIR="$(detect_arch)"
+    SRC_DIR="${APPDEST}/${ARCH_DIR}"
+    if [ -z "${ARCH_DIR}" ]; then
+        log_msg "ERROR: cannot resolve architecture, uname -m=$(uname -m), TRIM_SYS_ARCH=${TRIM_SYS_ARCH}"
+        return 1
+    fi
+    if [ ! -f "${SRC_DIR}/${SERVER_BIN}" ]; then
+        log_msg "ERROR: payload for arch ${ARCH_DIR} missing at ${SRC_DIR}/${SERVER_BIN}"
+        return 1
+    fi
+    return 0
+}
+
+is_pid_alive() {
+    [ -n "$1" ] && kill -0 "$1" 2>/dev/null
+}
+
+port_listening() {
+    local p="$1"
+    if command -v ss >/dev/null 2>&1; then
+        ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${p}$"
+    elif command -v netstat >/dev/null 2>&1; then
+        netstat -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${p}$"
+    else
+        return 1
+    fi
+}
+
+status() {
+    if [ -f "${PID_FILE}" ]; then
+        pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+        if is_pid_alive "${pid}"; then
+            return 0
+        fi
+        rm -f "${PID_FILE}"
+    fi
+    return 1
+}
+
+refresh_program_files() {
+    local item
+    for item in $(ls -A "${SRC_DIR}" 2>/dev/null); do
+        case "${item}" in
+        config.toml | database | logs | report | .server.lock | .fpk_arch)
+            continue
+            ;;
+        esac
+        if [ -f "${DATA_DIR}/${item}" ] || [ -d "${DATA_DIR}/${item}" ]; then
+            rm -rf "${DATA_DIR:?}/${item}" 2>/dev/null
+        fi
+        cp -a "${SRC_DIR}/${item}" "${DATA_DIR}/" >> "${LOG_FILE}" 2>&1
+    done
+}
+
+deploy_payload() {
+    mkdir -p "${DATA_DIR}" "${PKGVAR}" 2>/dev/null
+    if [ -z "${ARCH_DIR}" ] || [ ! -f "${SRC_DIR}/${SERVER_BIN}" ]; then
+        log_msg "ERROR: payload missing for arch '${ARCH_DIR}' at ${SRC_DIR}/${SERVER_BIN}"
+        return 1
+    fi
+
+    local cur=""
+    if [ -f "${DATA_DIR}/.fpk_arch" ]; then
+        cur=$(head -n 1 "${DATA_DIR}/.fpk_arch" | tr -d '[:space:]')
+    fi
+
+    if [ ! -f "${DATA_DIR}/${SERVER_BIN}" ]; then
+        log_msg "first deploy (arch=${ARCH_DIR}): copy ${SRC_DIR} -> ${DATA_DIR}"
+        cp -a "${SRC_DIR}/." "${DATA_DIR}/" >> "${LOG_FILE}" 2>&1 || {
+            log_msg "ERROR: copy payload failed"
+            return 1
+        }
+    elif [ "${cur}" != "${ARCH_DIR}" ]; then
+        log_msg "arch switch (${cur:-unknown} -> ${ARCH_DIR}): refresh program files, keep config/database/logs/report"
+        refresh_program_files
+    fi
+
+    chmod +x "${DATA_DIR}/${SERVER_BIN}" "${DATA_DIR}/hfish" "${DATA_DIR}/tools" 2>/dev/null
+
+    if [ "${cur}" != "${ARCH_DIR}" ]; then
+        printf "%s" "${ARCH_DIR}" > "${DATA_DIR}/.fpk_arch"
+    fi
+    return 0
+}
+
+ensure_link() {
+    local target
+    target=$(readlink -f "${DATA_DIR}" 2>/dev/null)
+
+    if [ -L "${LINK_DIR}" ]; then
+        if [ "$(readlink -f "${LINK_DIR}" 2>/dev/null)" = "${target}" ]; then
+            return 0
+        fi
+        rm -f "${LINK_DIR}" 2>/dev/null
+    elif [ -e "${LINK_DIR}" ]; then
+        local bak="${LINK_DIR}.bak.$(date +%Y%m%d%H%M%S)"
+        log_msg "WARN: ${LINK_DIR} is a real directory, backup to ${bak}"
+        mv "${LINK_DIR}" "${bak}" 2>/dev/null || log_msg "WARN: backup ${LINK_DIR} failed"
+    fi
+
+    mkdir -p "$(dirname "${LINK_DIR}")" 2>/dev/null
+    if ln -s "${DATA_DIR}" "${LINK_DIR}" 2>/dev/null; then
+        log_msg "link ready: ${LINK_DIR} -> ${DATA_DIR}"
+        return 0
+    fi
+
+    mkdir -p "${LINK_DIR}" 2>/dev/null
+    if mount --bind "${DATA_DIR}" "${LINK_DIR}" 2>/dev/null; then
+        log_msg "bind mount ready: ${DATA_DIR} -> ${LINK_DIR}"
+        return 0
+    fi
+
+    log_msg "ERROR: cannot expose ${LINK_DIR}, fallback to CWD ${DATA_DIR}"
+    return 1
+}
+
+ensure_config() {
+    local cfg="${DATA_DIR}/config.toml"
+    if [ ! -f "${cfg}" ]; then
+        if [ -f "${DATA_DIR}/config.init.toml" ]; then
+            cp "${DATA_DIR}/config.init.toml" "${cfg}"
+        else
+            cp "${SRC_DIR}/config.init.toml" "${cfg}" 2>/dev/null
+        fi
+        [ -f "${cfg}" ] && log_msg "config.toml created from template"
+    fi
+    [ -f "${cfg}" ] || { log_msg "ERROR: config.toml unavailable"; return 1; }
+
+    local bind_addr
+    if [ "${WEB_BIND}" = "0.0.0.0" ] || [ -z "${WEB_BIND}" ]; then
+        bind_addr=":${PORT}"
+    else
+        bind_addr="${WEB_BIND}:${PORT}"
+    fi
+
+    sed -i -E "s#^([[:space:]]*web_addr[[:space:]]*=[[:space:]]*)\".*\"#\1\"${bind_addr}\"#" "${cfg}" 2>/dev/null
+    sed -i -E "s#^([[:space:]]*api_addr[[:space:]]*=[[:space:]]*)\".*\"#\1\":${API_PORT}\"#" "${cfg}" 2>/dev/null
+
+    if ! grep -qE "^[[:space:]]*web_addr" "${cfg}"; then
+        printf '\n[webapp]\n    web_addr = "%s"\n    api_addr = ":%s"\n' "${bind_addr}" "${API_PORT}" >> "${cfg}"
+    fi
+    log_msg "config: web_addr=${bind_addr} api_addr=:${API_PORT}"
+    return 0
+}
+
+preflight() {
+    local rc=0
+    if port_listening "${PORT}"; then
+        log_msg "ERROR: web port ${PORT} already in use"
+        rc=1
+    fi
+    if port_listening "${API_PORT}"; then
+        log_msg "ERROR: api port ${API_PORT} already in use"
+        rc=1
+    fi
+    local p
+    for p in 22 80 443 445 3306 6379 9200 8080; do
+        if port_listening "${p}"; then
+            log_msg "WARN: honeypot port ${p} occupied, related honeypot will fail (management UI unaffected)"
+        fi
+    done
+    return ${rc}
+}
+
+wait_ready() {
+    local i=0
+    while [ "${i}" -lt 30 ]; do
+        if port_listening "${PORT}"; then
+            return 0
+        fi
+        if ! status; then
+            return 1
+        fi
+        sleep 1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+start_process() {
+    if status; then
+        log_msg "already running, pid=$(cat "${PID_FILE}" 2>/dev/null)"
+        return 0
+    fi
+
+    mkdir -p "${PKGVAR}" 2>/dev/null
+    resolve_payload || return 1
+    deploy_payload || return 1
+    ensure_link || log_msg "WARN: continue without ${LINK_DIR}"
+    ensure_config || return 1
+
+    if ! preflight; then
+        log_msg "ERROR: preflight failed, abort start"
+        return 1
+    fi
+
+    cd "${DATA_DIR}" || return 1
+    log_msg "starting ${DATA_DIR}/${SERVER_BIN} (arch=${ARCH_DIR})"
+
+    ( exec "./${SERVER_BIN}" ) >> "${LOG_FILE}" 2>&1 &
+    printf "%s" "$!" > "${PID_FILE}"
+    sleep 2
+
+    if ! status; then
+        log_msg "ERROR: process exited right after start"
+        return 1
+    fi
+
+    if wait_ready; then
+        log_msg "started, pid=$(cat "${PID_FILE}" 2>/dev/null), https://<nas-ip>:${PORT}/web/"
+    else
+        log_msg "WARN: process alive but port ${PORT} not listening yet, check ${LOG_FILE}"
+    fi
+
+    return 0
+}
+
+stop_process() {
+    log_msg "stopping ..."
+    local pid
+    if [ -r "${PID_FILE}" ]; then
+        pid=$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')
+        if ! is_pid_alive "${pid}"; then
+            rm -f "${PID_FILE}"
+            log_msg "process not running"
+            return 0
+        fi
+        log_msg "send TERM to ${pid}"
+        kill -TERM "${pid}" >> "${LOG_FILE}" 2>&1
+        local count=0
+        while is_pid_alive "${pid}" && [ "${count}" -lt 10 ]; do
+            sleep 1
+            count=$((count + 1))
+        done
+        if is_pid_alive "${pid}"; then
+            log_msg "send KILL to ${pid}"
+            kill -KILL "${pid}" 2>/dev/null
+            sleep 1
+        fi
+        rm -f "${PID_FILE}"
+        log_msg "stopped"
+    fi
+    return 0
+}
+
+case "$1" in
+start)
+    start_process
+    exit $?
+    ;;
+stop)
+    stop_process
+    exit 0
+    ;;
+status)
+    if status; then
+        exit 0
+    fi
+    exit 3
+    ;;
+*)
+    exit 1
+    ;;
+esac

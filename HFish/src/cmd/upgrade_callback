@@ -1,0 +1,63 @@
+#!/bin/bash
+
+### 升级后执行：按架构覆盖程序资源，保留配置与数据
+PKGVAR="${TRIM_PKGVAR}"
+APPDEST="${TRIM_APPDEST}"
+DATA_DIR="${PKGVAR}/hfish"
+LOG_FILE="${PKGVAR}/info.log"
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - [upgrade] $1" >> "${LOG_FILE}"
+}
+
+detect_arch() {
+    case "$(uname -m 2>/dev/null)" in
+    x86_64 | amd64)
+        echo "x86"
+        return 0
+        ;;
+    aarch64 | arm64)
+        echo "arm"
+        return 0
+        ;;
+    esac
+    case "${TRIM_SYS_ARCH}" in
+    aarch64 | arm64)
+        echo "arm"
+        return 0
+        ;;
+    x86_64 | amd64)
+        echo "x86"
+        return 0
+        ;;
+    esac
+    echo ""
+}
+
+ARCH_DIR="$(detect_arch)"
+SRC_DIR="${APPDEST}/${ARCH_DIR}"
+
+if [ -z "${ARCH_DIR}" ] || [ ! -d "${SRC_DIR}" ]; then
+    log_msg "ERROR: payload for arch '${ARCH_DIR}' missing at ${SRC_DIR}"
+    exit 0
+fi
+
+mkdir -p "${DATA_DIR}" 2>/dev/null
+
+for item in $(ls -A "${SRC_DIR}" 2>/dev/null); do
+    case "${item}" in
+    config.toml | database | logs | report | .server.lock | .fpk_arch)
+        continue
+        ;;
+    esac
+    if [ -f "${DATA_DIR}/${item}" ] || [ -d "${DATA_DIR}/${item}" ]; then
+        rm -rf "${DATA_DIR:?}/${item}" 2>/dev/null
+    fi
+    cp -a "${SRC_DIR}/${item}" "${DATA_DIR}/" >> "${LOG_FILE}" 2>&1
+done
+
+printf "%s" "${ARCH_DIR}" > "${DATA_DIR}/.fpk_arch"
+chmod +x "${DATA_DIR}/server" "${DATA_DIR}/hfish" "${DATA_DIR}/tools" 2>/dev/null
+
+log_msg "program files refreshed (arch=${ARCH_DIR}), config and data preserved"
+exit 0

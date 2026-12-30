@@ -18,7 +18,7 @@
 | 应用 | 应用标识 | 最新版本 | 架构 | 服务端口 | 源码 | 详情 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 证件号生成器 | `zjhsql` | 1.2.6 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/w5456448820/id-number-generator) | [README](zjhsql/README.md) |
-| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | 未公开（微步在线 HFish 3.3.6 官方二进制打包，工程未公开） | [README](HFish/README.md) |
+| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | [HFish/src](HFish/src/README.md)（FPK 工程，已入库；官方二进制不入库） | [README](HFish/README.md) |
 | HFish 蜜罐（轻量版） | `HFishLite` | 1.1.7 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
 
 - 应用源仓库（飞牛版本）：<https://github.com/w5456448820/FnDepot>。
@@ -64,18 +64,25 @@
 ├── HFish/                            # 应用目录：HFish 蜜罐（安装包为 Release v1.0.0 资产）
     ├── README.md                  # 应用说明、版本历史、校验与构建方式
     ├── HFish_1.0.0.fpk            # 最新版本安装包（GitHub Release v1.0.0 资产，246,799,410 B，不入库）
-    └── icon.png                   # 应用图标（256 × 256 PNG）
+    ├── icon.png                   # 应用图标（256 × 256 PNG）
+    └── src/                       # 打包源码（飞牛 FPK 工程，见 src/README.md）
+        ├── manifest  wizard/  cmd/  config/  app/ui/
+        ├── ICON.PNG  ICON_256.PNG
+        └── README.md              # 工程结构、构建步骤（app/x86、app/arm 为官方发行内容，约 450 MB，不入库）
 └── HFishLite/                     # 应用目录：HFish 蜜罐（轻量版）
     ├── README.md                  # 应用说明、运行设置字段与选项、版本历史、测试状态与校验
     ├── CHANGELOG.md               # 应用级变更记录
-    ├── HFishLite1.1.5.fpk         # 当前版本安装包（135,925 B，随仓库发布，同时作为 Release v1.1.5 资产）
+    ├── HFishLite1.1.7.fpk         # 当前版本安装包（136,319 B，随仓库发布，同时作为 Release HFishLite-v1.1.7 资产）
+    ├── HFishLite1.1.6.fpk         # 历史版本安装包（136,379 B）
+    ├── HFishLite1.1.5.fpk         # 历史版本安装包（135,925 B，同时作为 Release v1.1.5 资产）
     ├── HFishLite1.1.2.fpk         # 历史版本安装包（134,132 B，同时作为 Release v1.1.2 资产）
     ├── HFishLite1.1.0.fpk         # 历史版本安装包（133,327 B，同时作为 Release v1.1.0 资产）
     ├── HFishLite1.0.9.fpk         # 历史版本安装包（137,538 B，同时作为 Release v1.0.9 资产）
     ├── icon.png                   # 应用图标（256 × 256 PNG）
     ├── previews/                  # 预览图：PNG，单张 < 5 MB
-    │   ├── preview_1_network.png  # 「运行设置 → 网络监听」页面（2650×1922）
-    │   └── preview_2_uninstall.png # 「卸载确认」页面（2650×1922）
+    │   ├── preview_1_network.png  # 安装向导「网络监听」页面（2880×1824）
+    │   ├── preview_2_uninstall.png # 「卸载确认」页面（2880×1824）
+    │   └── preview_3_settings.png # 应用设置「网络监听」页面（2880×1824）
     └── src/                       # 打包源码（飞牛 FPK 工程，见 src/README.md）
         ├── manifest
         ├── cmd/  config/  wizard/

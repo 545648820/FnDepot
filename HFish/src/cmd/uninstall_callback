@@ -1,0 +1,21 @@
+#!/bin/bash
+
+### 卸载后执行：移除 /usr/share/hfish 软链或挂载，不删除其它数据
+PKGVAR="${TRIM_PKGVAR:-/var/apps/HFish/var}"
+APPDEST="${TRIM_APPDEST:-/var/apps/HFish/target}"
+LINK_DIR="/usr/share/hfish"
+LOG_FILE="${PKGVAR}/info.log"
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - [uninstall] $1" >> "${LOG_FILE}"
+}
+
+if mountpoint -q "${LINK_DIR}" 2>/dev/null; then
+    umount "${LINK_DIR}" 2>/dev/null && echo "umount ok" >> "${LOG_FILE}"
+fi
+
+if [ -L "${LINK_DIR}" ]; then
+    rm -f "${LINK_DIR}" && echo "symlink removed" >> "${LOG_FILE}"
+fi
+
+exit 0

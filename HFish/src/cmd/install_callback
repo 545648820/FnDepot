@@ -1,0 +1,86 @@
+#!/bin/bash
+
+### 安装后执行：按架构部署运行数据并建立 /usr/share/hfish 数据根
+PKGVAR="${TRIM_PKGVAR}"
+APPDEST="${TRIM_APPDEST}"
+DATA_DIR="${PKGVAR}/hfish"
+LINK_DIR="/usr/share/hfish"
+LOG_FILE="${PKGVAR}/info.log"
+
+log_msg() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - [install] $1" >> "${LOG_FILE}"
+}
+
+detect_arch() {
+    case "$(uname -m 2>/dev/null)" in
+    x86_64 | amd64)
+        echo "x86"
+        return 0
+        ;;
+    aarch64 | arm64)
+        echo "arm"
+        return 0
+        ;;
+    esac
+    case "${TRIM_SYS_ARCH}" in
+    aarch64 | arm64)
+        echo "arm"
+        return 0
+        ;;
+    x86_64 | amd64)
+        echo "x86"
+        return 0
+        ;;
+    esac
+    echo ""
+}
+
+ARCH_DIR="$(detect_arch)"
+SRC_DIR="${APPDEST}/${ARCH_DIR}"
+
+mkdir -p "${PKGVAR}" "${DATA_DIR}" 2>/dev/null
+
+if [ -z "${ARCH_DIR}" ]; then
+    log_msg "ERROR: cannot resolve architecture, uname -m=$(uname -m), TRIM_SYS_ARCH=${TRIM_SYS_ARCH}"
+elif [ ! -f "${SRC_DIR}/server" ]; then
+    log_msg "ERROR: payload for arch ${ARCH_DIR} missing at ${SRC_DIR}/server"
+elif [ ! -f "${DATA_DIR}/server" ]; then
+    if cp -a "${SRC_DIR}/." "${DATA_DIR}/" >> "${LOG_FILE}" 2>&1; then
+        log_msg "payload deployed to ${DATA_DIR} (arch=${ARCH_DIR})"
+        printf "%s" "${ARCH_DIR}" > "${DATA_DIR}/.fpk_arch"
+    else
+        log_msg "ERROR: deploy payload failed"
+    fi
+else
+    log_msg "existing payload kept in ${DATA_DIR}"
+    printf "%s" "${ARCH_DIR}" > "${DATA_DIR}/.fpk_arch"
+fi
+
+if [ ! -f "${DATA_DIR}/config.toml" ] && [ -f "${DATA_DIR}/config.init.toml" ]; then
+    cp "${DATA_DIR}/config.init.toml" "${DATA_DIR}/config.toml"
+    log_msg "config.toml initialized"
+fi
+
+chmod +x "${DATA_DIR}/server" "${DATA_DIR}/hfish" "${DATA_DIR}/tools" 2>/dev/null
+log_msg "executable bits ensured"
+
+if [ -L "${LINK_DIR}" ]; then
+    rm -f "${LINK_DIR}" 2>/dev/null
+elif [ -e "${LINK_DIR}" ]; then
+    bak="${LINK_DIR}.bak.$(date +%Y%m%d%H%M%S)"
+    mv "${LINK_DIR}" "${bak}" 2>/dev/null && log_msg "existing ${LINK_DIR} backed up to ${bak}"
+fi
+
+mkdir -p /usr/share 2>/dev/null
+if ln -s "${DATA_DIR}" "${LINK_DIR}" 2>/dev/null; then
+    log_msg "symlink ${LINK_DIR} -> ${DATA_DIR}"
+else
+    mkdir -p "${LINK_DIR}" 2>/dev/null
+    if mount --bind "${DATA_DIR}" "${LINK_DIR}" 2>/dev/null; then
+        log_msg "bind mount ${DATA_DIR} -> ${LINK_DIR}"
+    else
+        log_msg "ERROR: cannot expose ${LINK_DIR}"
+    fi
+fi
+
+exit 0
