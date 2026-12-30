@@ -71,18 +71,18 @@
       {
         "type": "checkbox",
         "field": "wizard_enable_ipv6",
-        "label": "启用 IPv6 监听",
+        "label": "​",
         "initValue": "关闭",
         "options": [
           {
-            "label": "开启",
+            "label": "启用 IPv6 监听",
             "value": "开启"
           }
         ]
       },
       {
         "type": "tips",
-        "helpText": "勾选「开启」后管理台同时监听 IPv4 与 IPv6；不勾选（关闭，默认）只监听 IPv4。开启前请确认上游防火墙与访问控制策略。"
+        "helpText": "勾选后管理台同时监听 IPv4 与 IPv6；不勾选（关闭，默认）只监听 IPv4。开启前请确认上游防火墙与访问控制策略。"
       }
     ]
   }

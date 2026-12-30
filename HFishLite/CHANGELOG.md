@@ -2,6 +2,24 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.2.1] - 2026-12-30
+
+### 变更
+
+- **IPv6 勾选框与文字同行，取消「开启」副标题**：`wizard_enable_ipv6` 的 `label` 改为零宽字符占位（平台 `label` 必填，空字符串会被 `fnpack build` 判定为 invalid），`options[0].label` 改为「启用 IPv6 监听」，编辑态为一行 `□ 启用 IPv6 监听`；`value` 仍为「开启」，`hfish_wizard_flag_true` 判断未改。
+- **卸载确认页同样处理**：`wizard_purge_data` 的 `label` 改为零宽占位，`options[0].label` 改为「同时删除 HFish 数据与配置（不可恢复）」，取消原「确定一并删除」副标题；`value` 仍为 `true`。
+- **提示语同步**：「勾选「开启」后…」改为「勾选后…」，安装向导与应用设置页内不再出现「开启」二字。
+- **更新说明去掉版本号规则**：`manifest.changelog` 删除「自 1.2.0 按「满 9 进 1」递增…」括号；`fnpack.json` 中 1.2.0、1.1.7、1.1.5、1.1.2 条目的同类括号一并清理。
+- **递增版本号的原因**：早期 1.2.0（136,553 字节）安装须知仍含第 ③ 条按自动方式监听的固定说明，与定稿 1.2.0（136,657 字节）同号不同包，应用中心无法区分，故按「满 9 进 1」递增为 1.2.1。
+- 新增 `HFishLite1.2.1.fpk`（136,740 字节，SHA256 `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6`）。
+
+### 验证
+
+- `tools/check_wizard.py`：6 项通过、0 警告、0 失败（`version=1.2.1` 与 `changelog` 一致）。
+- 包内 `wizard/install`、`wizard/config` 中地址配置类表述出现 0 次；`manifest.changelog` 不含「满 9 进 1」。
+- 包内 `checksums.json` 20/20 逐文件 SHA256 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`35cdd5d6ac326fdffab91ff431f10eaf`）；`META-INF` 三项签名完整。
+
+
 ## [1.2.0] - 2026-12-30
 
 ### 变更

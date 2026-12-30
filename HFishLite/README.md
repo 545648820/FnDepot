@@ -7,14 +7,14 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用标识 `appname` | `HFishLite` |
-| 当前版本 | 1.2.0 |
+| 当前版本 | 1.2.1 |
 | 架构 | `all`（安装时按 `uname -m` 取官方 `linux-amd64` 或 `linux-arm64` 安装包） |
 | 服务端口 | 4433（Web 管理台，HTTPS）；4434（节点通信，由 HFish 自身监听，`manifest` 不声明） |
 | 运行身份 | `run-as=root`（仅安装/卸载系统集成等特权步骤，与包内 `config/privilege` 一致）；管理台与业务进程以应用专属低权限用户 `HFishLite` 运行，启动前回收 root 残留并拒绝以 UID 0 启动 |
 | 数据目录 | `/var/apps/HFishLite/var/hfish`，软链接到 `/usr/share/hfish` |
 | 最低系统版本 | `0.0.1` |
 | 桌面入口 | HTTPS 直连 `https://<NAS 地址>:4433/web/`（不接入飞牛统一网关） |
-| 安装包 | `HFishLite1.1.7.fpk`，136,319 字节 |
+| 安装包 | `HFishLite1.2.1.fpk`，136,740 字节 |
 
 ## 安装后
 
@@ -50,6 +50,12 @@
 服务进程以非 root 用户运行，无法绑定 1024 以下端口。HFish 自带的 `Tomcat(80)`、`TCP(135)` 蜜罐保持启用但不会监听成功，控制台会显示「蜜罐部分离线」，**属预期现象**：请关闭这两个蜜罐或改用高位端口。应用不申请任何文件能力（不使用 `setcap`），不通过提权方式绑定低端口。
 
 ## 版本历史
+
+### 1.2.1（2026-12-30）
+
+- 内容与 1.2.0 定稿一致，仅递增版本号以区分早期同号旧包：早期 `HFishLite1.2.0.fpk`（136,553 字节，SHA256 `3601617a…52eb3`）安装须知「安装要点」仍保留第 ③ 条按自动方式监听的固定说明，定稿 1.2.0 与 1.2.1 均已删除。
+- 安装须知「安装要点」只保留存储空间与安装包来源两条；安装向导、应用设置与应用介绍中的地址配置说明已全部移除。
+- 新增 `HFishLite1.2.1.fpk`（136,740 字节，SHA256 `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6`）。
 
 ### 1.2.0（2026-12-30）
 - **IPv6 呈现统一为「勾选框 + 标签同行」**：应用设置「运行设置」与安装向导「网络监听」的勾选框与其标签「启用 IPv6 监听」放在同一行，不再出现标签独占一行、控件另起一行的两行形态。
@@ -139,7 +145,7 @@
 
 本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本未在仓库中提供安装包。
 
-## 测试状态（1.2.0）
+## 测试状态（1.2.1）
 | 验证项 | 结果 |
 | --- | --- |
 | 生命周期脚本语法检查（`bash -n`） | 通过，失败 0 |
@@ -153,6 +159,7 @@
 ## 安装包
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
+| `HFishLite1.2.1.fpk` | 136,740 字节 | `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6` |
 | `HFishLite1.2.0.fpk` | 136,657 字节 | `e5d5dfb51f65084ff463472a9178c5e7f36a2d7f8cb30b647416d923287c009f` |
 
 > 1.1.9 及更早的包保留在构建目录，可用于回滚：`HFishLite1.1.9.fpk`（136,572 字节）、`HFishLite1.1.8.fpk`（136,855 字节）、`HFishLite1.1.7.fpk`（136,319 字节）。
@@ -162,7 +169,7 @@
 - 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`（与 `HFish` 应用同一开发者证书）。
 - `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致。
 - 包内 `app.tgz` 顶层为 `config`、`scripts`、`ui`，不含统一网关文件。
-- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.0`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
+- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.1`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
 
 ## 源码
 
@@ -173,7 +180,7 @@ FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一
 ## 构建
 
 ```text
-fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.0.fpk
+fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.1.fpk
 ```
 
 打包成功后不得再修改包内文件；应用内容变化必须递增版本并重新构建。

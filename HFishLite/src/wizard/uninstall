@@ -9,11 +9,11 @@
       {
         "type": "checkbox",
         "field": "wizard_purge_data",
-        "label": "同时删除 HFish 数据与配置（不可恢复）",
+        "label": "​",
         "initValue": "false",
         "options": [
           {
-            "label": "确定一并删除",
+            "label": "同时删除 HFish 数据与配置（不可恢复）",
             "value": "true"
           }
         ]

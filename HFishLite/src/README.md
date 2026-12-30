@@ -42,6 +42,12 @@ AIGC:
 
 **1.0.4 功能说明（历史）**：本次 1.0.4 只改动「获取官方安装包」这一段实现（`app/scripts/hfish_install.sh` 的 `acquire_package` / `hfish_download_engine` / `hfish_download_url` / `resolve_local_package` / `verify_package`，以及 `app/scripts/common.sh` 新增的 `hfish_curl_rc_reason` / `hfish_wget_rc_reason` / `hfish_download_bases` / `hfish_dns_probe` / `hfish_disk_free_mb` / `hfish_url_host`），并同步 `cmd/_shared/common.sh`、`manifest` 的 `version` 与 `changelog`、本 `README.md`。安装前检查定位逻辑（1.0.3 修复）、中性路径自保护（1.0.2 修复）、官方 `install.sh` 执行与副作用回收、启动/停止/卸载/向导/配置/图标全部与 1.0.3 一致，未做改动。
 
+## 0.15 1.2.1 变更要点（仅递增版本号，用于区分早期同号旧包）
+
+- 1.2.0 与 1.2.1 功能、向导结构、脚本逻辑完全一致；1.2.1 仅把 `manifest.version` 递增，原因是早期 1.2.0 包（136,553 字节）的安装须知「安装要点」仍保留第 ③ 条按自动方式监听的固定说明，而同号不同包在应用中心无法区分。
+- 定稿 1.2.0（136,657 字节）与 1.2.1（136,740 字节）的 `wizard/install`、`wizard/config` 中地址配置类表述均为 0 次；早期 1.2.0 包因此不可作为交付物，已归档为 `HFishLite1.2.0_prev.fpk`。
+- 打包前自检的版本一致性要求随之变为 `version=1.2.1`。
+
 ## 0.14 1.2.0 变更要点（IPv6 勾选框与标签同行 + 汉字取值 + 只读态单状态）
 
 - **呈现形态**：应用设置「运行设置」与安装向导「网络监听」的 IPv6 字段统一为勾选框，且勾选框与其标签「启用 IPv6 监听」处于同一行，不再出现「标签独占一行、控件另起一行」的两行形态。
@@ -610,11 +616,11 @@ disable_authorization_path = true
 
 ## 11. 静态校验结果
 
-### 11.0 1.2.0（最新口径）
+### 11.0 1.2.1（最新口径）
 
 | 项目 | 命令 / 方式 | 结果 |
 | --- | --- | --- |
-| 向导结构自检 | `python tools/check_wizard.py` | 6 项通过、0 警告、0 失败：`install` 3 步 / 4 字段、`config` 1 步 / 1 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段、`manifest version=1.2.0` 与 `changelog` 一致、`desktop_uidir=ui` 存在 |
+| 向导结构自检 | `python tools/check_wizard.py` | 6 项通过、0 警告、0 失败：`install` 3 步 / 4 字段、`config` 1 步 / 1 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段、`manifest version=1.2.1` 与 `changelog` 一致、`desktop_uidir=ui` 存在 |
 | Shell 语法 | `bash -n app/scripts/common.sh`、`bash -n cmd/_shared/common.sh` | 均返回 0（通过） |
 | 包内校验 | `META-INF/checksums.json` 逐文件 | 20/20 一致 |
 | `manifest.checksum` | 与包内 `app.tgz` 的 MD5 对比 | 一致 |
