@@ -5,24 +5,25 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用标识 | `zjhsql` |
-| 最新版本 | 1.2.6 |
+| 最新版本 | 1.2.7 |
 | 架构 | all（x86_64 / aarch64 全功能） |
 | 服务端口 | 23180 |
 | 应用源仓库 | FnDepot：[https://github.com/w5456448820/FnDepot](https://github.com/w5456448820/FnDepot) |
 | 上游源码 | [id-number-generator](https://github.com/w5456448820/id-number-generator) |
-| 当前安装包 | `zjhsql-1.2.6-all.fpk`（历史版本在 `history/`） |
+| 当前安装包 | `zjhsql-1.2.7-all.fpk`（历史版本在 `history/`） |
 | 包签名 | 开发者证书签名（`META-INF/`：`developer.crt` / `signature.json` / `checksums.json`），1.1.7 起生效 |
 
 所有号码均为随机虚构，仅供软件开发测试、系统联调与数据脱敏演示使用。
 
 ## 测试状态
 
-当前最新版本 1.2.6：
+当前最新版本 1.2.7：
 
 | 项目 | 状态 |
 | --- | --- |
-| 包结构与签名 | 包结构、开发者证书签名与 `checksums.json` 逐文件校验通过（`META-INF` 16 项，`RSA-SHA256`），`manifest` 内 `checksum` 与 `app.tgz` MD5 一致，包内 `server` / `www` 与源码逐字节一致，包内 `www` 仅 `index.html` 与图标（无调试页、无 `__pycache__`） |
+| 包结构与签名 | 1.2.7 签名包 21132414 字节（SHA256 `70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6`）：`META-INF` 的 `checksums.json` / `developer.crt` / `signature.json` 齐全，`manifest` 内 `checksum` 与 `app.tgz` MD5 一致（`dc48c447555e3b61768b33d6348e9194`），`app.tgz` 345 项、`vendor` 310 项，包内 `server` / `www` 与源码逐字节一致，`www` 仅 `index.html` 与图标（无调试页、无 `__pycache__`） |
 | 架构 | all（x86_64 / aarch64）双架构 vendor 解包与 ELF 依赖闭合 |
+| 本版变更范围 | 与 1.2.6 签名包的 `app.tgz` 逐文件比对：328 个文件中仅 `server/idgen.py` 不同（`_PKG_VERSION_FALLBACK` 由 `1.2.6` 改为 `1.2.7`），其余运行文件逐字节一致，生成算法、校验位规则、接口、内置数据与界面零变更 |
 | 只读接口限流 | 加固专项 29 项通过：`/api/generate`、`/api/photo` 按调用方令牌桶限流（默认 60 次/分钟），额度用尽后 `429` 且带 `Retry-After`，按速率回补后恢复 `200`；限流期间 `GET /api/health` 不受影响；阈值可由 `ZJH_READ_RATE_PER_MIN` / `ZJH_READ_BURST` 覆盖；与写操作 2 秒间隔策略相互独立 |
 | 调试页剥离 | `_probe.html` 已移出 `src/www`（保留在 `devtools/`，不入包），`GET /_probe.html` 返回 `404`；静态服务对以 `_` / `.` 开头的隐藏资源统一返回 `404` |
 | 写权限鉴权 | 鉴权专项 41 项通过：无可信登录身份写操作一律 `401`；TCP 直连伪造 `X-Trim-*` 头仍 `401`；网关普通账号 `403`；未启用 `ZJH_ALLOW_LOCAL_ADMIN` 时 `/api/auth/login` `403`；显式启用后口令登录可写、2 秒内二次写 `429`、退出后 `401` |
@@ -30,7 +31,7 @@
 | 界面校验 | 界面冒烟 44 项通过（桌面 1440×900、移动 390×844 各跑默认只读与本机口令两组）：身份权限条与身份来源显示正确，未登录点「立即联网更新」「恢复内置数据」被前端拦截且服务端无写请求，管理员可恢复内置数据，`overflow=0`、无 JS 报错 |
 | 功能 | 六类号码生成、证件照（彩色 / 黑白）、省市县三级联动、四类数据联网更新与恢复内置、检查更新、问题反馈正常 |
 | 全面安全测试 | 全面安全测试 127 项 0 失败（覆盖只读与伪造身份、本机口令登录与会话、网关身份链、前缀与目录穿越、加密与配置审计、审计与口令泄露、响应头与信息暴露、输入健壮性与资源限制、前端与发布包一致性、协议层与写入面）；剩余 6 条提示为已知设计取舍（`Server` 头版本指纹、无 `CSP`、无 `X-Frame-Options`、未登录可读运行状态接口、首次口令明文入日志、Cookie 未设 `Secure`） |
-| 实机验证 | 1.2.6 已在 fnOS 实机覆盖安装通过（1.2.6、1.2.5、1.2.4 签名包均在 fnOS 实机覆盖安装通过，签名校验正常，应用中心页面正常打开，号码生成 / 证件照 / 数据更新 / 检查更新功能无异常；1.2.3 亦通过） |
+| 实机验证 | 1.2.6 已在 fnOS 实机覆盖安装通过（签名校验正常，应用中心页面正常打开，号码生成 / 证件照 / 数据更新 / 检查更新功能无异常；1.2.5、1.2.4、1.2.3 亦通过）；1.2.7 运行代码与 1.2.6 一致，包待实机复核 |
 
 历史版本的测试记录不再逐版罗列，随对应版本记录于「版本历史」。
 
@@ -46,12 +47,14 @@
 - 1.2.3 起网页界面支持手机与窄屏：`www/index.html` 以 `MOBILE_MAX = 819` / `isMobileView()` 划分两种布局，视口 ≤ 819px 走单列流式（`@media (max-width:819px)`，560px 以下再收窄），取消 `#stage` 的 `transform` 缩放并按文档流排列；≥ 820px 仍为 1308×706 桌面舞台等比缩放，桌面坐标零变化。流式布局下 `buildFieldRows()` / `groupUnitPairs()` 重排字段行与单位配对，`placePopMobile()` 按输入框实际矩形定位候选面板（上下空间不足自动翻向），控件统一 42px 高、按钮最小宽 92px、滑块触摸区 32px。按钮连点改为统一冷却表 `inCool()` / `cool()` 加 `photoBusy()` 忙态，生成 / 证件照 / 数据更新 / 恢复 / 检查更新共用，触摸 tap 与 DOM 连点 5 次均只发 1 次请求。后端 `/api/data/reset` 在联网更新进行中直接拒绝，修复与后台更新的竞态；`build/build_fpk.py` 的 `EXCLUDE_FILES` 增加 `_probe.html`。
 - 1.2.5 起数据更新与数据恢复绑定飞牛统一登录态并接入微应用网关：`server/server.py` 的 `_guard_write()` 先解析可信身份 `_trim_identity()`（仅采信经 `app.sock` 转发的 `X-Trim-Userid` / `X-Trim-Username` / `X-Trim-Isadmin`，TCP 直连伪造同名头无效），无可信身份立即 `401`、普通账号 `403`，再依次校验来源、同源、会话、`X-ZJS-Token` 双提交与 2 秒写频率，放行与拒绝均写 `audit: allow/deny write`；匿名访问不再获得会话与写令牌；直连端口 23180 默认只读，本机管理员口令登录改为显式 `ZJH_ALLOW_LOCAL_ADMIN=1` 才启用；界面新增身份权限条（`#srcAuth`）并在发请求前按 `write_allowed` 拦截。网关侧：`src/ui/config` 在 `.url.zjhsql.url` 内配置 `gatewayPrefix` / `gatewaySocket` / `url` / `allUsers`，`cmd/main` 监听 `${TRIM_APPDEST}/app.sock`（0666）并保留 TCP 端口；服务端新增前缀剥离收紧（相似前缀不误剥）、缺尾斜杠 `301`、HTML 注入 `window.ZJS_BASE` 供前端计算 API 基路径；网关来源不再硬性比对 `Origin` 主机，改由自定义令牌头 + CORS 预检兜底，直连模式保留严格同源校验。
 - 1.2.6 起只读生成接口按来源限流并剥离调试探针页：`server/server.py` 新增 `take_read_token()` 令牌桶（`_READ_BUCKETS` + 锁，键为网关注入身份的 `uid:` 或直连来源 `ip:`，默认 `READ_RATE_PER_MIN = 60`、突发额度同速率，可由 `ZJH_READ_RATE_PER_MIN` / `ZJH_READ_BURST` 覆盖，桶表上限 2048 键、闲置 600 秒清理），`_guard_read_rate()` 超限返回 `429` + `Retry-After` 并写 `audit: throttle ...`，在 `_api_generate()` / `_api_photo()` 入口调用，与写操作 `WRITE_MIN_INTERVAL` 完全解耦；`_static()` 对文件名以 `_` 或 `.` 开头的资源直接 `404`，`_json()` 支持透传额外响应头（用于 `Retry-After`）；`src/www/_probe.html` 移至 `zjhsql/devtools/_probe.html`，打包脚本保留排除项。
+- 1.2.7 起全部说明文字按当前实际功能状态重写，功能与界面零变更：`manifest.desc` 重写为单段表述（六类号码 + GB 32100 / GB 11643 / ISO 7064 / Luhn 校验位 + 证件照 + 四类数据联网更新 + 只读接口限流 + 写操作仅飞牛管理员 + 网关最低 1.1.3100 + 23180 默认只读），本文件、`src/README.md`、根 `README.md` 与 `fnpack.json` 同步按源码实况校准；`src/README.md` 的「当前版本」由 1.2.0 修正为 1.2.7 并补齐 1.2.1–1.2.7 的源码改动记录；`server/idgen.py` 仅将 `_PKG_VERSION_FALLBACK` 改为 `1.2.7`。
 
 ## 版本历史
 
 | 版本 | 发布日期 | 状态 | 变更摘要 |
 | --- | --- | --- | --- |
-| 1.2.6 | 2026-12-23 | 当前 | **安全加固：只读生成接口限流 + 调试探针页剥离**，1.2.5 可直接覆盖升级。① `POST /api/generate`、`POST /api/photo` 为纯 CPU 计算接口，新增按调用方令牌桶限流：带可信网关身份按 `uid` 计数、直连按来源 IP 计数，默认 60 次/分钟（突发同额度），超限 `429` 并带 `Retry-After` 与提示文案，同时写 `audit: throttle ...` 审计日志；与写操作 `WRITE_MIN_INTERVAL = 2.0` 秒间隔相互独立；阈值可由 `ZJH_READ_RATE_PER_MIN` / `ZJH_READ_BURST` 覆盖，桶表上限 2048 键、闲置 600 秒清理。② `src/www/_probe.html` 移至 `devtools/`（不参与打包），`_static()` 增加隐藏资源拦截：文件名以 `_` 或 `.` 开头直接 `404`，`GET /_probe.html` 由 `200` 变 `404`。③ `manifest.desc` 补充生成接口限流说明；`version` / `_PKG_VERSION_FALLBACK` 升至 `1.2.6`，算法内核 `APP_VERSION` 仍为 `3.2.5`，`os_min_version` 保持 `1.1.3100`，生成算法、校验位规则、内置数据与界面均无变更；预览图按 1.2.6 重拍。验证：加固专项 29 项、鉴权专项 41 项、网关专项 35 项、界面冒烟 44 项、全面安全测试 127 项 0 失败；包体 SHA256 `0e963d4bc8fddacf293a2114bcdedebfbee699c73ae59269b21d8a1d858b5a87`、大小 21132208 字节，`manifest.checksum` 与 `app.tgz` MD5 一致，`META-INF` 16 项 `RSA-SHA256` 签名完整，包内无 `_probe.html`。 |
+| 1.2.7 | 2026-12-30 | 当前 | **说明文案按当前功能状态全面重写，功能零变更**，1.2.6 可直接覆盖升级。① `manifest.desc`、本文件、`src/README.md`、根 `README.md` 的应用总表与目录树、`fnpack.json` 的 `desc` 与 `changelog` 全部按源码实况重写，逐条核对六类号码与 GB 32100 / GB 11643 / ISO 7064 / Luhn 校验、证件照参数、四类数据联网更新、接口与鉴权链路、网关前缀与最低系统版本、23180 只读策略、只读接口限流（默认 60 次/分钟，可由 `ZJH_READ_RATE_PER_MIN` / `ZJH_READ_BURST` 覆盖），既有章节结构与表格格式保持原样。② `src/README.md` 修正过时表述：顶部「当前版本」由 `1.2.0` 改为 `1.2.7`，补齐 1.2.1–1.2.7 各版对源码的改动与可复现性记录（此前仅记到 1.2.0）。③ `manifest.version` 与 `server/idgen.py` 的 `_PKG_VERSION_FALLBACK` 升至 `1.2.7`，`os_min_version` 保持 `1.1.3100`，算法内核 `APP_VERSION` 仍为 `3.2.5`；与 1.2.6 签名包的 `app.tgz` 逐文件比对，328 个文件中仅 `server/idgen.py` 不同，其余逐字节一致。④ 1.2.6 安装包归档至 `history/`。本版签名包 size `21132414`、SHA256 `70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6`；`previews/` 沿用 1.2.6 界面实拍图（`www/index.html` 逐字节相同，页头版本号仍为 `V1.2.6`）。 |
+| 1.2.6 | 2026-12-23 | 历史归档 | **安全加固：只读生成接口限流 + 调试探针页剥离**，1.2.5 可直接覆盖升级。① `POST /api/generate`、`POST /api/photo` 为纯 CPU 计算接口，新增按调用方令牌桶限流：带可信网关身份按 `uid` 计数、直连按来源 IP 计数，默认 60 次/分钟（突发同额度），超限 `429` 并带 `Retry-After` 与提示文案，同时写 `audit: throttle ...` 审计日志；与写操作 `WRITE_MIN_INTERVAL = 2.0` 秒间隔相互独立；阈值可由 `ZJH_READ_RATE_PER_MIN` / `ZJH_READ_BURST` 覆盖，桶表上限 2048 键、闲置 600 秒清理。② `src/www/_probe.html` 移至 `devtools/`（不参与打包），`_static()` 增加隐藏资源拦截：文件名以 `_` 或 `.` 开头直接 `404`，`GET /_probe.html` 由 `200` 变 `404`。③ `manifest.desc` 补充生成接口限流说明；`version` / `_PKG_VERSION_FALLBACK` 升至 `1.2.6`，算法内核 `APP_VERSION` 仍为 `3.2.5`，`os_min_version` 保持 `1.1.3100`，生成算法、校验位规则、内置数据与界面均无变更；预览图按 1.2.6 重拍。验证：加固专项 29 项、鉴权专项 41 项、网关专项 35 项、界面冒烟 44 项、全面安全测试 127 项 0 失败；包体 SHA256 `0e963d4bc8fddacf293a2114bcdedebfbee699c73ae59269b21d8a1d858b5a87`、大小 21132208 字节，`manifest.checksum` 与 `app.tgz` MD5 一致，`META-INF` 16 项 `RSA-SHA256` 签名完整，包内无 `_probe.html`。 |
 | 1.2.5 | 2026-12-23 | 历史归档 | **数据更新与恢复绑定飞牛统一登录身份并接入微应用网关**（响应 1.2.3 审核驳回：数据管理读写操作未绑定真实用户登录身份），1.2.3 可直接覆盖升级。① `_guard_write()` 重写：无可信登录身份 `401`、普通账号 `403`，仅采信飞牛网关 `app.sock` 注入的 `X-Trim-*` 身份，TCP 直连伪造头无效；未登录不再下发会话与写令牌；直连端口默认只读，本机口令登录改为显式 `ZJH_ALLOW_LOCAL_ADMIN=1` 启用。② 界面新增身份权限条与前置权限拦截。③ 接入统一网关：`ui/config` 配置 `gatewayPrefix=/app/zjhsql`、`gatewaySocket=app.sock`，`cmd/main` 监听 `app.sock`，服务端支持前缀剥离、缺尾斜杠 `301`、`window.ZJS_BASE` 注入，网关来源改由令牌 + CORS 预检兜底。④ `manifest.os_min_version` 由 `0.0.1` 提升为 `1.1.3100`（飞牛统一网关最低系统版本要求），`desc` 同步标注最低要求 fnOS 1.1.3100。⑤ 鉴权 41 项、界面 44 项、网关 35 项共 120 项验证全部通过。 |
 | [1.2.3](https://github.com/w5456448820/FnDepot/releases/tag/v1.2.3) | 2026-12-21 | 历史归档 | **网页界面新增手机 / 窄屏适配**，并修复移动端连点与更新竞态，1.2.2 可直接覆盖升级。① `www/index.html` 新增 `MOBILE_MAX = 819` 与 `isMobileView()`：≤ 819px 走单列流式布局（`@media (max-width:819px)`，560px 以下再收窄），取消 `#stage` 的 `transform` 缩放，页面按文档流纵向排列，不再横向溢出；≥ 820px 保持原 1308×706 桌面舞台等比缩放，桌面绝对坐标零变化。② 流式布局下由 `buildFieldRows()` / `groupUnitPairs()` 重排字段行与单位配对，`placePopMobile()` 按输入框实际矩形定位候选面板（上下不足自动翻向），断点跨越由 `_lastMobile` 触发重建；控件统一 42px 高、按钮最小宽 92px、滑块触摸区 32px。③ 按钮守卫统一为冷却表 `inCool()` / `cool()` 与 `photoBusy()` 忙态，覆盖生成、证件照、数据更新、恢复内置数据与检查更新，真实触摸 tap 与 DOM 连点 5 次均只发 1 次请求。④ `/api/data/reset` 在联网更新进行中直接拒绝，返回「正在联网更新，请更新完成后再恢复内置数据」，修复与后台更新的竞态。⑤ `build/build_fpk.py` 的 `EXCLUDE_FILES` 增加 `_probe.html`；`manifest.version` 与 `_PKG_VERSION_FALLBACK` 递增为 1.2.3，算法、校验位规则、接口字段、内置数据与 `vendor` Pillow 无变更。⑥ 预览图重做为手机竖屏规格：9 张由 1920×1080 改为 750 × 1624 px（PNG，单张 63 KB – 104 KB，远低于 5 MB），取自 1.2.3 包内服务的 750×1624 移动视口实拍，`preview_urls` 路径不变。本版签名包 size `21122999`、SHA256 `1a513099a9f0b652b512a13c146d8f7aae46f7f1baffd8f3be22d3c40017db8a`，包结构、签名、`checksums.json` 逐文件校验与桌面 / 移动端全量回归、接口冒烟全部通过，fnOS 实机覆盖安装验证通过；1.2.2 安装包已归档至 `history/` |
 | [1.2.2](https://github.com/w5456448820/FnDepot/releases/tag/v1.2.2) | 2026-12-21 | 历史归档 | **修复 1.2.1 引入的访问中断并补足安全缺口**，1.2.0 可直接覆盖升级。① `server/server.py` 的 `HOST` 默认值恢复 `0.0.0.0`（`BIND_HOST` 覆盖能力保留），修复 fnOS 桌面 iframe 与浏览器直连 `http://<NAS_IP>:23180` 报「拒绝连接请求」；② 新增 `_INTERNAL_NETS_V4` / `_INTERNAL_NETS_V6` 与 `_is_internal_ip()`（标准库 `ipaddress`），允许 IPv4 回环与私网、链路本地，IPv6 回环 / ULA / 链路本地，`::ffff:x.x.x.x` 归一化后判断，`_guard_write()` 最前面加内网来源检查，非内网写操作 403 并写审计日志，1.2.1 的同源校验、会话 Cookie、令牌双提交与 2 秒频率限制全部保留；③ 启动提示改为 `listening on 0.0.0.0:23180 (tcp)，对局域网开放；写接口已启用内网来源限制与会话鉴权`；④ `manifest.version` 与 `_PKG_VERSION_FALLBACK` 递增为 1.2.2，算法、校验位规则、内置数据、界面与 `vendor` 无变更。本版签名包 size `21119637`、SHA256 `75de220c0dbd9aadf99aae02a248c54fdfdd5f892f40e10d5ef5983015f05dd8`，包结构、签名、`checksums.json` 逐文件校验与鉴权冒烟通过，已在 fnOS 实机 1.2.0 → 1.2.2 覆盖安装验证通过；1.2.0 安装包已归档至 `history/` |
@@ -80,7 +83,7 @@
 - 打包（未签名）：`python build/build_fpk.py`（版本取 `manifest`，可用 `--version` 覆盖），产物由脚本自行组装
 - 打包（签名，1.1.7 起正式发布用）：源码按飞牛官方标准布局组装后，用官方 `fnpack` 1.3.4 执行 `fnpack build` 并用本机开发者证书签名，产物含 `META-INF/`
 - 依赖：`src/server/vendor` 为 Pillow 13.0.0 预编译扩展（cp311 / cp312，x86_64 + aarch64 双架构，304 个文件约 59.8 MB），已随源码入库，克隆即可打包
-- 校验：用源码（含已入库双架构 vendor）打包 1.1.6 得到的大小与 SHA256，与 `history/zjhsql-1.1.6-all.fpk` 完全一致；1.1.7 仅改用官方 `fnpack` 组包并签名，`app.tgz` 内运行文件与 1.1.6 一致，未改动源码；1.1.8 改动了 `www/index.html`、`server/idgen.py` 与 `manifest`（版本号展示与仓库链接），`app.tgz` 与 1.1.7 不同，签名包哈希以「安装包校验」表登记值为准
+- 校验：用源码（含已入库双架构 vendor）打包 1.1.6 得到的大小与 SHA256，与 `history/zjhsql-1.1.6-all.fpk` 完全一致；1.1.7 仅改用官方 `fnpack` 组包并签名，`app.tgz` 内运行文件与 1.1.6 一致，未改动源码；1.1.8 改动了 `www/index.html`、`server/idgen.py` 与 `manifest`（版本号展示与仓库链接），`app.tgz` 与 1.1.7 不同，签名包哈希以「安装包校验」表登记值为准；1.2.7 仅改 `server/idgen.py` 的兜底版本常量与说明文档，`app.tgz` 内其余 327 个运行文件与 1.2.6 一致
 
 构建细节与依赖说明见 [src/README.md](src/README.md)。
 
@@ -88,7 +91,8 @@
 
 | 文件 | 版本 | 架构 | 大小（Bytes） | SHA256 |
 | --- | --- | --- | --- | --- |
-| `zjhsql-1.2.6-all.fpk` | 1.2.6 | all | 21132208 | `0e963d4bc8fddacf293a2114bcdedebfbee699c73ae59269b21d8a1d858b5a87` |
+| `zjhsql-1.2.7-all.fpk` | 1.2.7 | all | 21132414 | `70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6` |
+| `history/zjhsql-1.2.6-all.fpk` | 1.2.6 | all | 21132208 | `0e963d4bc8fddacf293a2114bcdedebfbee699c73ae59269b21d8a1d858b5a87` |
 | `history/zjhsql-1.2.5-all.fpk` | 1.2.5 | all | 21130693 | `b837b0f4f55d2bf796d3d372f7bd0bb83785b071e167ef15655373a6aad7e893` |
 | `history/zjhsql-1.2.3-all.fpk` | 1.2.3 | all | 21122999 | `1a513099a9f0b652b512a13c146d8f7aae46f7f1baffd8f3be22d3c40017db8a` |
 | `history/zjhsql-1.2.2-all.fpk` | 1.2.2 | all | 21119637 | `75de220c0dbd9aadf99aae02a248c54fdfdd5f892f40e10d5ef5983015f05dd8` |
@@ -118,3 +122,5 @@
 1.2.5 起桌面入口经飞牛统一网关打开（微应用模式，最低要求 fnOS 1.1.3100），数据更新与恢复权限取自当前飞牛登录账号，普通账号只读；23180 端口仅供局域网直连，默认只读，仅当显式设置 `ZJH_ALLOW_LOCAL_ADMIN=1` 时可用本机管理员口令登录。
 
 1.2.6 起号码生成与证件照这两个只读计算接口按调用方限流（默认 60 次/分钟，超限 `429`），调试探针页不再随包发布。
+
+1.2.7 与 1.2.6 的运行代码一致（仅包版本号与说明文案更新），安装、升级与权限行为与 1.2.6 相同，可直接覆盖升级。

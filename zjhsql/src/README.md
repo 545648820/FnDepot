@@ -1,7 +1,7 @@
 # zjhsql 飞牛 fnOS 应用源码（FPK）
 
 本目录是「证件号生成器」（appname `zjhsql`）飞牛 fnOS 第三方应用 **FPK 安装包的构建源码**，
-对应的发布包位于上级目录：当前版本 [`../zjhsql-1.2.0-all.fpk`](../zjhsql-1.2.0-all.fpk)，
+对应的发布包位于上级目录：当前版本 [`../zjhsql-1.2.7-all.fpk`](../zjhsql-1.2.7-all.fpk)，
 历史版本在 [`../history/`](../history/)。
 
 > 1.1.7 起正式发布包改用飞牛官方 `fnpack` 1.3.4 按标准源码布局组装并做开发者证书签名（包内多出 `META-INF/`）；
@@ -19,6 +19,10 @@
 > `server/idgen.py`（新增 `RELEASE_PAGE` / `RELEASE_API` / `RELEASE_TAG_RE`，检查更新改比对 FnDepot Releases 的 FPK 包版本；`_PKG_VERSION_FALLBACK` 改为 `1.2.0`）、
 > `server/datasync.py`（`check_release()` 遍历 FnDepot Releases、按本应用 tag 过滤并取最大版本，返回 `tag` / `version` / `current` / `kernel` / `pkg_version` / `is_newer` / `page` / `repo`）、
 > `manifest`（`version = 1.2.0`）。`FEEDBACK_URL` 等 1.1.9 的反馈地址修复保留。
+>
+> 1.2.1–1.2.6 在本目录源码上依次改动：`server/server.py`（会话 Cookie 与写令牌双提交、`_guard_write()` 逐层鉴权、飞牛统一网关 `X-Trim-*` 身份解析、前缀剥离与缺尾斜杠 `301`、隐藏资源拦截、只读接口令牌桶限流）、`server/idgen.py`（`RELEASE_*` 比对 FnDepot Releases、兜底版本号随包递增）、`server/datasync.py`（`check_release()`）、`www/index.html`（身份权限条、连点冷却、窄屏单列布局）、`ui/config`（`gatewayPrefix` / `gatewaySocket`）、`cmd/main`（监听 `${TRIM_APPDEST}/app.sock`）与 `manifest`（`version`、`desc`、`os_min_version = 1.1.3100`）。各版细节见 [`../CHANGELOG.md`](../CHANGELOG.md) 与 [`../README.md`](../README.md) 的版本历史。
+>
+> 1.2.7 只改 `server/idgen.py` 的 `_PKG_VERSION_FALLBACK`（`1.2.6` → `1.2.7`）与全部说明文字，`app.tgz` 内其余运行文件与 1.2.6 逐字节一致，功能、接口与界面零变更。
 
 源码抽取自桌面版 [id-number-generator](https://github.com/w5456448820/id-number-generator) V3.2.5：
 桌面 Tkinter 界面由单页 Web 界面（`www/index.html`）替代，服务端由 Python 标准库 HTTP 服务
@@ -127,6 +131,8 @@ python build/build_fpk.py -o ../dist            # 指定输出目录（默认 <s
 `server/datasync.py`（`check_release()` 遍历 FnDepot Releases 取最大版本）与 `manifest`（`version = 1.2.0`），
 其余文件与 1.1.9 一致；`app.tgz` 仍为 343 个条目（`vendor` 311 个）、无 `__pycache__` / `*.pyc`，同为官方 `fnpack` 签名包，签名结构与 1.1.9 相同，
 签名包 size `21114150`、SHA256 `bc76be602d252c21f13339fd4c3ddcc79a066cbda0f1b88c30185c73879efabf`，发布包哈希见 `fnpack.json` 与 [`../README.md`](../README.md) 的安装包校验表。
+
+1.2.7 仅改 `server/idgen.py` 的兜底版本常量与说明文字，`app.tgz` 内其余 327 个运行文件与 1.2.6 一致；签名包 size `21132414`、SHA256 `70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6`，发布包哈希见 `fnpack.json` 与 [`../README.md`](../README.md) 的安装包校验表。
 
 ## 架构说明
 

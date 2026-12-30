@@ -17,7 +17,7 @@
 
 | 应用 | 应用标识 | 最新版本 | 架构 | 服务端口 | 源码 | 详情 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 证件号生成器 | `zjhsql` | 1.2.6 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/w5456448820/id-number-generator) | [README](zjhsql/README.md) |
+| 证件号生成器 | `zjhsql` | 1.2.7 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/w5456448820/id-number-generator) | [README](zjhsql/README.md) |
 | HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | [HFish/src](HFish/src/README.md)（FPK 工程，已入库；官方二进制不入库） | [README](HFish/README.md) |
 | HFish 蜜罐（轻量版） | `HFishLite` | 1.1.7 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
 
@@ -43,7 +43,7 @@
 ├── README.md                         # 源规范与应用列表（本文件）
 ├── zjhsql/                           # 应用目录：证件号生成器
     ├── README.md                     # 应用详情：说明 / 版本历史 / 构建 / 校验
-    ├── zjhsql-1.2.6-all.fpk          # 当前版本（开发者证书签名包）
+    ├── zjhsql-1.2.7-all.fpk          # 当前版本（开发者证书签名包）
     ├── icon.png
     ├── previews/                     # 预览图：750 × 1624 px（手机竖屏），PNG，单张 < 5 MB
     │   ├── preview_1_page.png            # 首页生成选项（750×1624）
