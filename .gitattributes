@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.fpk binary
+*.png binary
+*.PNG binary
+*.tgz binary

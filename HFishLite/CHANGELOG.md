@@ -2,6 +2,20 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.2.2] - 2026-12-30
+
+### 变更
+
+- **仅递增版本号并重新构建**：向导、脚本、界面文案与 1.2.1 完全一致（逐字节相同），`manifest.version` 由 `1.2.1` 递增为 `1.2.2`。
+- **新增 `.gitattributes`**（`* text=auto eol=lf`）：此前仓库未固定换行，`core.autocrlf=true` 环境执行 `git restore` 后 `cmd/*`、`wizard/*`、`app/scripts/*.sh` 等 23 个文本文件被写成 CRLF，打出的首个 1.2.2 包（136,876 字节）在 fnOS 上会因 `bad interpreter` 无法执行；已将换行规范回 LF 重新出包，并锁定后续构建。
+- 新增 `HFishLite1.2.2.fpk`（136,418 字节，SHA256 `ea8e52d68886eea17993ef6f183314bad97449c055f5b33a0900dbcd3fd0c25d`）。
+
+### 验证
+
+- `tools/check_wizard.py`：6 项通过、0 警告、0 失败（`version=1.2.2` 与 `changelog` 一致）。
+- 包内 `checksums.json` 20/20 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`35689e3f9f3432a5b4cf170147452486`）；`META-INF` 三项签名完整。
+- 与 1.2.1 逐文件比对：仅 `manifest`、`app.tgz`、`checksums.json`、`signature.json` 变化，其余文件字节一致。
+
 ## [1.2.1] - 2026-12-30
 
 ### 变更
