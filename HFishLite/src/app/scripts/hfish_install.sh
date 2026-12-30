@@ -753,6 +753,13 @@ EOF
 main() {
     hfish_diag "installer main enter: force=${HFISH_FORCE} argv=$*"
 
+    # 1.1.6：安装阶段监听地址固定为「自动（全部网卡）」。安装向导已不再收集该值，
+    # 这里再显式压住平台可能残留的旧向导变量，保证安装时一律在全部网卡上监听；
+    # 单网卡监听请在安装完成后到「应用设置 → 网络监听」选择。
+    wizard_bind_addr="auto"
+    wizard_bind_custom=""
+    hfish_log "install: 监听地址按安装阶段固定值处理 bind=auto（全部网卡）"
+
     hfish_diag_begin "installer.require_root"
     require_root
     hfish_diag_end 0

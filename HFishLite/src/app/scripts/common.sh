@@ -1256,7 +1256,9 @@ hfish_apply_listen_config() {
 }
 
 # ---------- 安装向导网络设置落盘（1.1.1） ----------
-# 安装向导「网络监听」步骤提供 wizard_enable_ipv6 / wizard_bind_addr / wizard_bind_custom 三个字段，
+# 安装向导「网络监听」步骤提供 wizard_enable_ipv6 与 wizard_bind_addr（1.1.7 起监听地址在向导中以单选项
+# 下拉呈现，候选仅「自动（全部网卡）」一项，安装阶段不可更改；wizard_bind_custom 不在向导中出现，
+# 仅在 wizard/config 中用于装后手填 IPv4），
 # 安装阶段由 hfish_install.sh 的 ensure_config 首次写入 config.toml；本函数在安装回调里再显式复核一次，
 # 把选择持久化到状态文件并按当前配置重写 web_addr / api_addr，保证「安装时设置 = 初始配置」。
 # 任何失败只记日志不阻断安装：安装后仍可在「应用设置 → 网络监听」修改。

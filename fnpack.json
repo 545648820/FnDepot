@@ -292,7 +292,7 @@
     },
     "HFishLite": {
       "display_name": "HFish 蜜罐（轻量版）",
-      "desc": "轻量封装 HFish 蜜罐管理端（微步在线 HFish 3.3.6）：安装时按设备架构（x86_64→linux-amd64、aarch64→linux-arm64）从官方分发地址获取安装包并执行官方安装命令，下载失败按原因分类记录并可回退备用源。管理台走 HTTPS 4433，节点通信使用 4434（由 HFish 自身监听，manifest 仅声明 4433）；默认账号 admin / HFish2021，首次登录后请立即修改。管理台与业务进程以专属低权限用户 HFishLite 运行，root 仅用于一次性安装/卸载集成；运行数据保存在 /var/apps/HFishLite/var/hfish 并软链接到 /usr/share/hfish。安装向导即可设置 IPv6 与监听地址（自动（全部网卡）/ 网卡 IPv4 / 手动填写），安装后仍可在应用设置修改；所选网卡地址消失时启动自动回退为「自动（全部网卡）」。非 root 无法绑定 1024 以下端口，Tomcat(80)、TCP(135) 等低端口蜜罐显示「蜜罐部分离线」属预期；不接入飞牛统一网关，桌面图标直达管理台。仅限自有网络或已获授权的防护与安全测试场景使用。",
+      "desc": "轻量封装 HFish 蜜罐管理端（微步在线 HFish 3.3.6）：安装时按设备架构（x86_64→linux-amd64、aarch64→linux-arm64）从官方分发地址获取安装包并执行官方安装命令，下载失败按原因分类记录并可回退备用源。管理台走 HTTPS 4433，节点通信使用 4434（由 HFish 自身监听，manifest 仅声明 4433）；默认账号 admin / HFish2021，首次登录后请立即修改。管理台与业务进程以专属低权限用户 HFishLite 运行，root 仅用于一次性安装/卸载集成；运行数据保存在 /var/apps/HFishLite/var/hfish 并软链接到 /usr/share/hfish。安装向导可设置 IPv6；「监听地址」在安装向导中仅展示唯一选项「自动（全部网卡）」、安装阶段不可更改，安装后可在「应用设置 → 网络监听」从本机网卡中选择或手动填写 IPv4；所选网卡地址消失时启动自动回退为「自动（全部网卡）」。非 root 无法绑定 1024 以下端口，Tomcat(80)、TCP(135) 等低端口蜜罐显示「蜜罐部分离线」属预期；不接入飞牛统一网关，桌面图标直达管理台。仅限自有网络或已获授权的防护与安全测试场景使用。",
       "platform": [
         "all"
       ],
@@ -302,7 +302,8 @@
       "icon_url": "HFishLite/icon.png",
       "preview_urls": [
         "HFishLite/previews/preview_1_network.png",
-        "HFishLite/previews/preview_2_uninstall.png"
+        "HFishLite/previews/preview_2_uninstall.png",
+        "HFishLite/previews/preview_3_settings.png"
       ],
       "readme_url": "HFishLite/README.md",
       "maintainer": "w5456448820",
@@ -314,6 +315,18 @@
       "is_docker": false,
       "service_port": "4433",
       "releases": {
+        "1.1.7": {
+          "changelog": "1.1.7（自 1.1.6 按「满 9 进 1」递增）① 安装向导「网络监听」恢复「监听地址」字段，样式与「应用设置 → 网络监听」一致（下拉），但候选项仅「自动（全部网卡）」一项、初始值 auto，安装阶段不存在其它可选值，等同于固定自动且不可更改；② 「启用 IPv6 监听」开关沿用平台默认 switch 渲染（文字在前、胶囊开关紧随其后、同一水平行），未引入任何平台不支持的布局字段；③ 提示文案重构：开关下方说明 IPv6 开启/关闭的可访问范围与上游防火墙前置条件，下拉下方说明安装阶段固定「自动（全部网卡）」的平台原因（安装向导不支持列出本机网卡）与装后在应用设置改选的具体路径；④ 安装脚本入口继续兜底 wizard_bind_addr=auto、wizard_bind_custom 置空，commons.sh 相关注释同步为单选项口径；⑤ wizard/config 的完整下拉、网卡候选四时点注入与绑定回退自愈逻辑均未改动；⑥ 应用介绍预览图按真实页面重出（网络监听、卸载确认），安装须知与文案同步。验证：生命周期脚本 bash -n 全部通过、tools/check_wizard.py 6 项 0 警告 0 失败、包内 checksums 20 项逐文件 SHA256 全一致；manifest checksum 与 app.tgz MD5 一致（4de470c73bbdf367cb64910a8ec32c41），META-INF 三项 RSA-SHA256 签名完整。",
+          "updated_at": "2026-12-30T09:30:00+08:00",
+          "os_min_version": "0.0.1",
+          "packages": {
+            "all": {
+              "download_url": "HFishLite/HFishLite1.1.7.fpk",
+              "sha256": "f4b373daf8484b8e8bf672a5a3263e77b458d11bdc77584366dfcd3ba58d3451",
+              "size": 136319
+            }
+          }
+        },
         "1.1.5": {
           "changelog": "1.1.5（自 1.1.4 按「满 9 进 1」递增）① 应用介绍删除「不内置 HFish 程序文件」「可填本地安装包绝对路径离线安装」「卸载保留数据与配置」三处描述，改按实际行为表述；② 「监听地址」下拉的本机网卡候选改由安装/升级/保存设置/启动四个时点后端注入，并新增网络监听自检脚本 scripts/hfish_net_check.sh（在设备上可执行，逐项输出 PASS/WARN/FAIL，用于定位「下拉里没有我的网卡」断在哪一步）；③ 新增打包前自检脚本 tools/check_wizard.py，显式校验向导结构、字段类型、tips 非空与版本号一致性；④ 卸载确认页提示拆短，不再承诺「默认保留数据」，保留或删除由开关决定；⑤ 网络监听步骤的重复提示合并精简，控件与提示一一对应；⑥ 全部 switch 控件保持平台默认渲染（胶囊开关，文字在左、开关在右），未改用 checkbox 等其它控件，向导 JSON 未新增任何不受支持的布局字段。验证：生命周期脚本 bash -n 13 个通过、tools/check_wizard.py 6 项 0 警告 0 失败、包内 checksums 20 项全通过；manifest checksum 与 app.tgz MD5 一致（2d049886950b8c42a05551c7624ef3f3），META-INF 3 项 RSA-SHA256 签名完整。",
           "updated_at": "2026-12-29T15:50:37+08:00",
