@@ -4,6 +4,25 @@
 
 本仓库含多个应用，版本条目标题形如 `[<应用标识> <版本>]`；`[1.2.6]` 及更早的条目均属应用 `zjhsql`。
 
+## [1.2.7] - 2026-12-30
+
+### 变更
+
+- 全部说明文字按当前实际功能状态重写，功能与界面零变更：`manifest.desc` 重写为单段表述（六类号码、GB 32100 / GB 11643 / ISO 7064 / Luhn 校验位、证件照、四类数据联网更新、只读接口限流、写操作仅飞牛管理员、网关最低 `1.1.3100`、`23180` 默认只读）；`zjhsql/README.md`、`src/README.md`、根 `README.md` 的应用总表与目录树、`fnpack.json` 的应用 `desc` 与本版 `changelog` 同步按源码实况校准，既有章节结构与表格格式保持原样。
+- 修正 `src/README.md` 的过时表述：顶部「当前版本」由 `1.2.0` 改为 `1.2.7`，补齐 1.2.1–1.2.7 各版对源码目录的改动与可复现性记录（此前仅记到 1.2.0）。
+- `manifest` 的 `version` 与 `server/idgen.py` 的 `_PKG_VERSION_FALLBACK` 递增为 `1.2.7`；`os_min_version` 保持 `1.1.3100`，算法内核 `APP_VERSION` 仍为 `3.2.5`。
+- 1.2.6 安装包归档至 `history/`，应用目录根下只保留当前版本 `zjhsql-1.2.7-all.fpk`。
+- 预览图未重拍：`www/index.html` 与 1.2.6 逐字节相同，`previews/` 沿用 1.2.6 界面实拍图，页头版本号仍显示 `V1.2.6`。
+
+### 验证
+
+- 包体复核：`zjhsql-1.2.7-all.fpk` 大小 `21132414` 字节、SHA256 `70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6`；`manifest.checksum` 与 `app.tgz` MD5 一致（`dc48c447555e3b61768b33d6348e9194`），`META-INF` 的 `checksums.json` / `developer.crt` / `signature.json` 齐全，`app.tgz` 345 项、`vendor` 310 项，包内 `www` 仅 `index.html` 与 `icon-256.png`，无 `_probe.html`、无 `__pycache__`。
+- 变更范围：与 1.2.6 签名包的 `app.tgz` 逐文件比对，328 个文件中仅 `server/idgen.py` 不同（`_PKG_VERSION_FALLBACK` 改为 `1.2.7`），其余运行文件逐字节一致，生成算法、校验位规则、接口字段、内置数据与界面零变更。
+- 加固专项 29 项全通过（`temp/test_hardening_127b.py`，`PASS=29 FAIL=0`）：`/api/health` 返回 `pkg_version=1.2.7`；受限实例（`ZJH_READ_RATE_PER_MIN=3` / `ZJH_READ_BURST=3`）第 3 次起 `429` 且带 `Retry-After` 与「请求过于频繁」提示、按速率回补后恢复 `200`；限流不影响 `/api/health`、`/api/meta` 等只读查询，写接口仍按鉴权返回 `401` / `403` 而非 `429`；默认阈值下 60 次内放行；桶表上限清理、按来源隔离、阈值环境变量覆盖、与写最小间隔解耦、限流审计日志均正常；`GET /_probe.html`（含查询串）返回 `404`，`src/www` 仅 `index.html` 与图标，`devtools/_probe.html` 保留，打包排除项仍在，静态服务拒绝 `_` / `.` 开头的隐藏资源。
+- 鉴权专项 41 项全通过（`temp/test_auth_127b.py`）：未登录不返回写令牌、不下发会话 Cookie，`/api/session` 返回 `mode=anonymous`；本机口令登录默认关闭、`POST /api/auth/login` 返回 `403` 并提示以飞牛账号登录；TCP 直连伪造 `X-Trim-*` 头仍 `401`；数据更新与恢复在未登录时 `401`、普通账号 `403`、网关管理员放行且 2 秒内二次写 `429`；`/api/health` 返回 `pkg_version=1.2.7`。
+- 网关专项 35 项全通过（`temp/test_gateway_127b.py`）：`ui/config` 的 `gatewayPrefix` / `gatewaySocket` / `url` / `allUsers` 与 `manifest` 版本一致，`/app/zjhsql` 前缀下 `/api/health`、`/api/session` 与静态资源正常，缺尾斜杠 `301` 保留查询串、相似前缀 `404`、目录穿越 `404`，页面注入 `window.ZJS_BASE="/app/zjhsql/"`，前端未写死绝对 API 路径；网关管理员跨域仍可写、普通用户 `403`、直连伪造身份被拒。
+- 环境说明：本轮回归在无 Pillow 的 Python 运行时下执行，证件照接口用例按脚本既有逻辑跳过（`photosvc` 不可用），该能力在 1.2.6 实机与专项中已验证，本版未改动相关代码。
+
 ## [HFishLite 1.1.5] - 2026-12-29
 
 ### 变更
