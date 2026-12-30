@@ -161,10 +161,10 @@ main() {
         # 在升级当次就修正 clients.server_addr，无需等下次启动。
         hfish_heal_node_server_addr "upgrade" \
             || hfish_log "warn: 升级后内置节点上报地址自愈未完成（升级继续），详见 node addr heal 日志"
-        # 网卡候选注入（1.0.9）：升级后按当前网卡重新生成「监听地址」下拉候选，
-        # 失败不影响升级结果（页面退回静态候选 + 手动填写）。
+        # 历史兼容：1.1.9 起向导已无「监听地址」字段，候选注入只在设置项仍存在时生效，
+        # 失败不影响升级结果。
         hfish_inject_bind_options "upgrade" \
-            || hfish_log "warn: 升级后网卡候选注入未生效，页面使用静态候选 + 手动填写"
+            || hfish_log "warn: 升级后网卡候选注入未生效（1.1.9 起无「监听地址」字段，通常可忽略）"
         hfish_log "upgrade_callback ok"
         printf 'HFish 升级完成，请在应用中心启动应用。\n'
         return 0

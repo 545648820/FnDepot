@@ -134,6 +134,10 @@ clean_link() {
 
 clean_data() {
     local purge="${wizard_purge_data:-false}"
+    # 1.1.8 起卸载确认改用 checkbox，提交值可能是数组序列化或多选项串，先归一为 true/false
+    if hfish_wizard_flag_true "${purge}"; then
+        purge="true"
+    fi
     case "${purge}" in
         true|True|TRUE|1|yes|on)
             if [ -n "${HFISH_DATA_DIR}" ] && [ "${HFISH_DATA_DIR}" != "/" ]; then

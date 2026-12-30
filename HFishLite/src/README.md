@@ -42,7 +42,20 @@ AIGC:
 
 **1.0.4 功能说明（历史）**：本次 1.0.4 只改动「获取官方安装包」这一段实现（`app/scripts/hfish_install.sh` 的 `acquire_package` / `hfish_download_engine` / `hfish_download_url` / `resolve_local_package` / `verify_package`，以及 `app/scripts/common.sh` 新增的 `hfish_curl_rc_reason` / `hfish_wget_rc_reason` / `hfish_download_bases` / `hfish_dns_probe` / `hfish_disk_free_mb` / `hfish_url_host`），并同步 `cmd/_shared/common.sh`、`manifest` 的 `version` 与 `changelog`、本 `README.md`。安装前检查定位逻辑（1.0.3 修复）、中性路径自保护（1.0.2 修复）、官方 `install.sh` 执行与副作用回收、启动/停止/卸载/向导/配置/图标全部与 1.0.3 一致，未做改动。
 
+## 0.14 1.2.0 变更要点（IPv6 勾选框与标签同行 + 汉字取值 + 只读态单状态）
+
+- **呈现形态**：应用设置「运行设置」与安装向导「网络监听」的 IPv6 字段统一为勾选框，且勾选框与其标签「启用 IPv6 监听」处于同一行，不再出现「标签独占一行、控件另起一行」的两行形态。
+- **取值汉字化**：`initValue="关闭"`，`options=[{"label":"开启","value":"开启"}]`，安装向导与应用设置的选项文案统一为「开启」；只读态不再出现 `false` / `开启 IPv6` 这类英文值与长文案混排。
+- **只读态单一状态**：应用设置只读态只呈现当前状态一个标签——勾选为「开启」、未勾选为「关闭」，不再同时列出两个状态标签。该形态依赖平台只读态渲染，最终以真机为准。
+- **脚本真值**：`app/scripts/common.sh` 与 `cmd/_shared/common.sh` 的 `hfish_wizard_flag_true` 真值集合增加 `开启|启用|是`；`hfish_opt_ipv6` 仍以 `${wizard_enable_ipv6+x}` 判断字段是否提交，未勾选（关闭）只监听 IPv4，卸载确认的删除勾选框沿用同一判据。
+- **文案重写**：向导 `tips` 按最新行为重述——勾选/不勾选的实际监听范围、4433 固定由本应用声明并检测、4434 由 HFish 自身监听需自行放行、低端口蜜罐「部分离线」属预期且主程序无 `setcap`。`manifest.desc`（应用介绍）与安装向导「安装须知」已不再出现「监听地址」相关表述，安装向导全文该词出现 0 次；`wizard/config`（应用设置）也不再出现相关说明，整个包内该词只保留在脚本与文档的历史说明中。
+- **未改动**：`wizard` 字段集、`manifest` 端口与权限字段、生命周期脚本逻辑、`hfish_inject_bind_options`（1.1.9 起不再参与展示，保留兜底）均未变。
+
 ## 0.13 1.1.7 变更要点（安装向导「监听地址」单选项 + IPv6 开关同行）
+
+> 注：本节的 switch 形态与「监听地址」字段均已被后续版本取代——1.1.8 起 IPv6 改回 checkbox，1.1.9 起监听地址字段整体移除，1.2.0 起取值为汉字「关闭 / 开启」，以 0.14 节为准。下文仅作历史记录。
+
+
 
 1. **需求**：①「启用 IPv6 监听」的开关与文字放在同一行；②「监听地址」样式与「应用设置 → 网络监听」一致，但固定为「自动（全部网卡）」，没有下拉其它选项。
 
@@ -378,9 +391,10 @@ disable_authorization_path = true
 | 官方 `install.sh` 启动的临时进程 | `root`（短暂） | 安装后立即被 `recover_side_effects` 回收，回收不净即安装失败 |
 | 桌面入口 | 无进程 | `app/ui/config` 仅是一个 HTTPS 链接 |
 
-### 4.2 网络监听与 IPv6 策略（1.0.10 起监听地址可在「自动 / 指定网卡 / 手动填写」中选择）
+### 4.2 网络监听与 IPv6 策略（1.1.9 起监听地址固定「自动（全部网卡）」；1.2.0 起 IPv6 为勾选框、取值为汉字「关闭 / 开启」）
 
-- **管理台 `web_addr` 三种形态（1.0.9）**：选择「自动（全部网卡）」时写 host 留空的 `web_addr = ":4433"`（与 HFish 官方 `config.init.toml` 一致，IPv6 关闭时 Go 用 IPv4 通配）；选择本机某块网卡的 IPv4（或手动填写地址，含 `127.0.0.1`）时写 `web_addr = "<IP>:4433"`，只在该地址上提供管理台。**节点通信 `api_addr` 恒为 `":4434"`**，不随选择变化。
+- **当前口径（1.2.0）**：安装向导与应用设置均不展示「监听地址」，`wizard_bind_addr` 固定按 `auto`、`wizard_bind_custom` 固定为空，`hfish_install.sh` 入口显式置值并记日志；IPv6 由勾选框 `wizard_enable_ipv6` 控制，未勾选取值为「关闭」、勾选为「开启」。安装向导与应用设置均只保留这一项可控字段。
+- **管理台 `web_addr` 三种形态（1.0.9 历史，供回看）**：选择「自动（全部网卡）」时写 host 留空的 `web_addr = ":4433"`（与 HFish 官方 `config.init.toml` 一致，IPv6 关闭时 Go 用 IPv4 通配）；选择本机某块网卡的 IPv4（或手动填写地址，含 `127.0.0.1`）时写 `web_addr = "<IP>:4433"`，只在该地址上提供管理台。**节点通信 `api_addr` 恒为 `":4434"`**，不随选择变化。
 - **为什么 `api_addr` 必须保持空 host（1.0.8 根因，1.0.9 沿用）**：HFish 3.3.6 内部用 `"https://127.0.0.1" + api_addr` 拼内置节点的心跳上报地址与登录地址。1.0.7 及以前关闭 IPv6 时写入 `0.0.0.0:4434`，拼接结果为 `https://127.0.10.0.0.0:4434`（`127.0.0.1` 与 `0.0.0.0` 首尾粘连），设备 `server.log` 实录：`post client data err: Post "https://127.0.10.0.0.0:4434/api/v1/report/data?client_id=...": dial tcp: lookup 127.0.10.0.0.0: no such host`（11:19:32—11:46:03 共 28 条），内置节点因此长期离线。写 `":4434"` 后拼接结果为 `https://127.0.0.1:4434`，正常。**因此 1.0.9 允许 `web_addr` 带本机 IPv4，但 `api_addr` 一旦带 host 仍会被拒绝落盘**。
 - 安装、启动、配置三个时机都会调用 `hfish_apply_listen_config` 按当前策略重写监听地址，避免升级或历史配置把旧的 `[::]`/`:::4433` 写法带回 `config.toml`。
 - 开启 IPv6 后写入 **Go 双栈合法写法（host 留空）**：`web_addr = ":4433"`、`api_addr = ":4434"`，与 HFish 官方 `config.init.toml` 一致。Go 对通配地址建立监听时会显式设置 `IPV6_V6ONLY=0`，因此 IPv4 与 IPv6 同时可访问；系统没有 IPv6 时自动退化为仅 IPv4。
@@ -552,13 +566,14 @@ disable_authorization_path = true
 | | `wizard_package_path` | text | 空 | 本地官方安装包绝对路径，填写后不联网；**附 tips**：留空含义、必须绝对路径且禁止 `../`、缺失/校验不过时回退联网、架构匹配要求 |
 | | （1.1.1 已删除）`wizard_sha256` | — | — | 原「安装包 SHA256」字段与说明整体移除，后端 `verify_sha256` 与两份 `common.sh` 的日志依赖同步删除 |
 | `wizard/upgrade` | `wizard_hfish_version` / `wizard_package_path` | text | 同上 | 升级时重新获取并覆盖程序文件；**两个字段各附简短 tips**（含回退低版本的兼容性提示），1.1.1 起无 `wizard_sha256` |
-| `wizard/uninstall` | `wizard_purge_data` | switch | `"false"` | 卸载时是否删除数据与配置 |
-| `wizard/config` | `wizard_enable_ipv6` | switch | `"false"` | 是否启用 IPv6 监听，默认关闭 |
-| | `wizard_bind_addr` | select | `auto` | 监听地址：`auto` = 自动（全部网卡）、`<IP>` = 本机某块网卡（运行时注入）、`custom` = 手动填写；**1.0.10 起不再有 `127.0.0.1` 候选** |
-| | `wizard_bind_custom` | text | 空 | 手填 IPv4（仅 `custom` 生效），留空回退「自动」，允许 `127.0.0.1`，不接受端口与 IPv6 字面量 |
-| | tips | tips | — | 说明 manifest 只检测 4433、4434 由 HFish 自身监听需自行放行、低版本不检测 4434 占用、默认仅 IPv4、低端口蜜罐默认不启用、主程序无 setcap |
+| `wizard/uninstall` | `wizard_purge_data` | checkbox | `"false"` | 卸载时是否删除数据与配置；勾选框与标签同行，选项 `{label:"确定一并删除", value:"true"}` |
+| `wizard/install` 第 3 步 | `wizard_enable_ipv6` | checkbox | `"关闭"` | 安装时是否启用 IPv6 监听；勾选框与标签同行，选项 `{label:"开启", value:"开启"}` |
+| `wizard/config` | `wizard_enable_ipv6` | checkbox | `"关闭"` | 应用设置是否启用 IPv6 监听；选项 `{label:"开启", value:"开启"}`，只读态只显示当前状态一个标签 |
+| | （1.1.9 已删除）`wizard_bind_addr` | — | — | 监听地址固定为「自动（全部网卡）」，安装向导与应用设置均不再展示该字段 |
+| | （1.1.9 已删除）`wizard_bind_custom` | — | — | 同上，手填入口一并移除；脚本侧仍保留 `auto` 兜底与校验逻辑 |
+| | tips | tips | — | 2 条：①勾选「开启」为双栈、不勾选（关闭，默认）仅 IPv4，附防火墙与访问控制前置确认；②4433 由本应用声明并检测、4434 由 HFish 自身监听需自行放行、非 root 无法绑定 1024 以下端口故低端口蜜罐显示「部分离线」属预期。监听地址相关说明已从本页移除 |
 
-说明：1.0.10 起 `wizard/install` 与 `wizard/upgrade` 的每个参数字段后都紧跟一条 `tips`，`wizard/config` 保留原有 3 条引导；`tips` 项按飞牛向导规范只使用 `type` + `helpText`（不带 `field`/`initValue`），否则 `fnpack build` 会报向导内容校验失败；`switch` 的 `initValue` 使用字符串 `"false"`，脚本中按 `case` 判断字符串真值。
+说明：1.0.10 起 `wizard/install` 与 `wizard/upgrade` 的每个参数字段后都紧跟一条 `tips`，`wizard/config` 保留 3 条引导；`tips` 项按飞牛向导规范只使用 `type` + `helpText`（不带 `field`/`initValue`），否则 `fnpack build` 会报向导内容校验失败。**1.2.0 起**：`checkbox` 的 `initValue` 必须是字符串（不可传数组 `[]`，否则 `fnpack build` 拒绝），且必须带非空 `options`（每项含 `label` 与 `value`）；本工程 IPv6 与卸载删除两处勾选框取值分别为「关闭 / 开启」与 `false / true`，脚本按 `hfish_wizard_flag_true` 同时识别中文与英文真值。`wizard` 无布局 / 对齐 / 条件显隐字段，勾选框与标签是否同行、只读态显示几个标签均由客户端渲染决定，需真机确认。
 
 ### 8.1 1.1.1 规范核实结论：文件浏览选择与条件显示（依据 event_id 44 官方文档与本地留档）
 
@@ -585,7 +600,7 @@ disable_authorization_path = true
 | --- | --- | --- |
 | 管理台/API 由 root 长驻 | **已整改**：常驻业务进程一律 `HFishLite`（非 root），root 仅一次性安装/卸载集成 | `runuser` 降权启动、启动前回收 root 残留、拒绝 UID 0 用户、删除 `nobody` 回退、`status` 检出 root 即报未就绪（详见 4.1） |
 | 低端口蜜罐特权由主二进制承担 / `setcap` 提权 | **已整改**：移除全部 `setcap +ep`，并 `setcap -r` 清除历史能力；低端口蜜罐默认不启用 | 策略落盘 `${TRIM_PKGVAR}/.lowport_disabled`；确有需要由管理员用外部端口转发等方案，风险自负（详见 4.3） |
-| 默认暴露公网 IPv6 监听 | **已整改**：默认显式 `0.0.0.0:4433` / `0.0.0.0:4434`，不写 `[::]` 通配 | 应用设置向导提供 IPv6 开关与监听地址并持久化，关闭时强制回落 IPv4（详见 4.2） |
+| 默认暴露公网 IPv6 监听 | **已整改**：默认关闭 IPv6，不写 `[::]` 通配；关闭时 `web_addr` / `api_addr` 为 IPv4 通配，勾选「开启」后才写 Go 双栈写法（host 留空 `:4433` / `:4434`） | 安装向导与应用设置均以勾选框 `wizard_enable_ipv6` 提供有效控制项（默认「关闭」），选择持久化到 `config.toml`；监听地址固定「自动（全部网卡）」，不提供手填入口（详见 4.2） |
 | 进程识别漏洞导致 root 残留 / 假“已运行” | **已整改**：按 `/proc/<pid>/exe` realpath 判定，覆盖 `/usr/share/hfish` 软链 | 生命周期与卸载脚本共用同一判据，PID 文件须通过 exe 校验（详见 4.4） |
 | `config/privilege` 仍为 `run-as: root` | **保留（折中，遗留风险）** | 飞牛规范建议长期服务使用 `run-as=package`；但 HFish 官方 `install.sh` 硬编码 `/usr/share/hfish`，需 root 才能在包用户无权限的系统路径下创建并写入、写 `/etc/profile` 与 crontab，改为 `package` 会导致安装失败。故 root 仅保留为“一次性系统集成”身份，业务进程已降权到 `HFishLite`。若审核仍不接受，需改为随包分发官方 tgz 并放弃官方 `install.sh`（自研部署），工作量较大 |
 | 管理台/API 与蜜罐端口仍为同一进程 | **部分整改（遗留风险）** | 三者已不再是 root，但仍是同一个 `HFishLite` 进程监听。闭源二进制无法拆分 HFish 内部线程结构，真正的“最小权限 helper”需 HFish 上游改造；本版本用“低端口默认不启用 + 移除 setcap”把高风险面收到 1024 以上端口 |
@@ -593,7 +608,21 @@ disable_authorization_path = true
 | 修改 `/etc/profile`、crontab | 官方 `install.sh` 写入，应用负责回收 | 安装后删除指向本应用数据目录的 crontab 行；仅当安装前不存在 `unset MAILCHECK` 时才撤销该行（带备份）；卸载时再次回收 |
 | 数据目录与共享目录 | 不使用共享目录（`config/resource` 为空） | HFish 数据仅位于 `${TRIM_PKGVAR}/hfish`，通过 `/usr/share/hfish` 软链访问，不写入其它 NAS 数据 |
 
-## 11. 静态校验结果（1.0.7 文案精简后）
+## 11. 静态校验结果
+
+### 11.0 1.2.0（最新口径）
+
+| 项目 | 命令 / 方式 | 结果 |
+| --- | --- | --- |
+| 向导结构自检 | `python tools/check_wizard.py` | 6 项通过、0 警告、0 失败：`install` 3 步 / 4 字段、`config` 1 步 / 1 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段、`manifest version=1.2.0` 与 `changelog` 一致、`desktop_uidir=ui` 存在 |
+| Shell 语法 | `bash -n app/scripts/common.sh`、`bash -n cmd/_shared/common.sh` | 均返回 0（通过） |
+| 包内校验 | `META-INF/checksums.json` 逐文件 | 20/20 一致 |
+| `manifest.checksum` | 与包内 `app.tgz` 的 MD5 对比 | 一致 |
+| 签名 | `META-INF/signature.json` | `RSA-SHA256`，含 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`） |
+
+> 以上为 1.2.0 的校验方式与源码侧结果；文案或包内容再次改动后，需按同一套命令复跑并同步更新本节。
+
+### 11.1 历史：1.0.7 文案精简后
 
 | 项目 | 命令/方式 | 结果 |
 | --- | --- | --- |

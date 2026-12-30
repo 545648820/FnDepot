@@ -2,12 +2,10 @@
 # HFish 轻量版：网络监听自检脚本（1.1.5 新增）
 #
 # 解决什么问题
-#   平台的「监听地址」是 select 控件，下拉候选只能来自 wizard/config 里的静态 options，
-#   控件本身不能运行时枚举网卡。本应用的做法是在 install / upgrade / config / start 四个
-#   时点由后端把当时的本机 IPv4 写进 wizard/config（见 common.sh 的
-#   hfish_inject_bind_options）。这条链路一旦断掉，用户看到的就是「下拉里没有我的网卡」，
-#   但页面上不会有任何报错。本脚本把这几个环节逐项检测出来，给出 PASS / WARN / FAIL，
-#   定位到底断在哪一步。
+#   1.1.9 起「监听地址」字段已从安装向导与应用设置移除，恒为「自动（全部网卡）」。
+#   早期版本用 select 下拉，候选由 hfish_inject_bind_options 在 install / upgrade / config /
+#   start 四个时点注入，该链路现在只作历史兼容与自愈兜底保留。本脚本仍逐项检测这些环节，
+#   给出 PASS / WARN / FAIL，用于确认历史配置不会把旧绑定地址带回 config.toml。
 #
 # 用法
 #   bash /var/apps/HFishLite/target/scripts/hfish_net_check.sh
@@ -127,7 +125,7 @@ else
     record FAIL "wizard/config" "${WIZ_FILE} 存在但当前用户不可写，注入会被跳过；请用 root 或平台生命周期时点执行"
 fi
 
-# ---------- 4. 当前下拉候选内容 ----------
+# ---------- 4. 向导候选内容（历史链路：1.1.9 起向导已无「监听地址」字段） ----------
 WIZ_OPT_N=-1
 if [ -n "${WIZ_FILE}" ] && [ -n "${PY_BIN}" ]; then
     WIZ_OPT_N="$("${PY_BIN}" - "${WIZ_FILE}" <<'PYEOF' 2>/dev/null
@@ -150,10 +148,10 @@ PYEOF
 fi
 [ -n "${WIZ_OPT_N}" ] || WIZ_OPT_N=-1
 case "${WIZ_OPT_N}" in
-    -1) record WARN "下拉候选" "未解析出 wizard_bind_addr.options（缺少 ${PY_BIN:-python} 或结构不符），无法判断候选是否已注入" ;;
-    0)  record FAIL "下拉候选" "wizard_bind_addr.options 为空，设置页下拉将无任何选项" ;;
-    2)  record WARN "下拉候选" "当前仍是静态候选（自动 / 手动填写），本机网卡尚未注入；常见原因：注入时点未执行或 python 缺失，重新保存一次应用设置即可触发" ;;
-    *)  record PASS "下拉候选" "已含 ${WIZ_OPT_N} 个选项（静态 2 个 + 本机网卡 $((WIZ_OPT_N - 2)) 个）" ;;
+    -1) record WARN "候选(历史)" "未解析出 wizard_bind_addr.options（缺少 ${PY_BIN:-python} 或结构不符），无法判断候选是否已注入" ;;
+    0)  record FAIL "候选(历史)" "wizard_bind_addr.options 为空；1.1.9 起该字段已移除，此项仅反映历史配置" ;;
+    2)  record WARN "候选(历史)" "当前仍是静态候选（自动 / 手动填写），本机网卡尚未注入；常见原因：注入时点未执行或 python 缺失，重新保存一次应用设置即可触发" ;;
+    *)  record PASS "候选(历史)" "已含 ${WIZ_OPT_N} 个选项（静态 2 个 + 本机网卡 $((WIZ_OPT_N - 2)) 个）" ;;
 esac
 
 # ---------- 5. 注入标记 ----------

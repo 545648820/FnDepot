@@ -104,20 +104,20 @@ SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
 
 CFG="${HFISH_DATA_DIR}/config.toml"
 
-# 1) 解析并持久化监听策略（IPv6 开关、监听地址）
+# 1) 解析并持久化监听策略（IPv6 勾选框；监听地址自 1.1.9 起固定「自动（全部网卡）」，向导已无该字段）
 ipv6="$(hfish_opt_ipv6)"
 if ! bind="$(hfish_opt_bind)"; then
     # hfish_opt_bind 内部调用 hfish_validate_bind，失败原因放在 HFISH_BIND_ERROR
     why="${HFISH_BIND_ERROR:-地址格式不合法}"
-    hfish_fail "监听地址不合法：'${wizard_bind_addr:-<空>}'（原因：${why}）。请选择「自动（全部网卡）」或本机网卡的 IPv4 地址（如 192.168.1.10，也可选「手动填写网卡地址...」后填 127.0.0.1 实现仅本机访问）；只支持 IPv4，且不要填写端口，端口由应用固定为 ${HFISH_WEB_PORT}/${HFISH_API_PORT}。"
+    hfish_fail "监听配置异常：监听地址 '${wizard_bind_addr:-<空>}' 不合法（原因：${why}）。1.1.9 起监听地址固定为「自动（全部网卡）」，向导与应用设置均不再提供该字段，此校验仅用于兼容历史配置；请重装应用后重试，若仍出现请附日志反馈。"
     exit 1
 fi
-# 1.0.9：所选网卡地址必须真实存在于本机。保存时就回退而不是写出一个注定监听失败的
-# web_addr —— 后者会让应用重启后管理台彻底不可达，且用户看不到原因。
+# 兼容历史配置：若状态里仍记录着某块网卡地址，该地址必须真实存在于本机。保存时就回退，
+# 而不是写出一个注定监听失败的 web_addr —— 后者会让应用重启后管理台彻底不可达。
+# 1.1.9 起向导无「监听地址」字段，bind 恒为空，本分支正常不会进入。
 if [ -n "${bind}" ] && ! hfish_iface_has_addr "${bind}"; then
     hfish_log "config_callback: 所选监听网卡地址 ${bind} 不在本机（当前可用：[$(hfish_iface_ipv4_list)]），回退为「自动（全部网卡）」"
-    printf '提示：所选监听地址 %s 当前不在本机（当前可用网卡 IPv4：%s），已自动改为「自动（全部网卡）」。如需只暴露单块网卡，请选择列表中存在的地址。\n' \
-        "${bind}" "$(hfish_iface_ipv4_list)"
+    hfish_log "config_callback: 历史配置中的监听地址 ${bind} 不在本机，已回退为「自动（全部网卡）」（当前可用：[$(hfish_iface_ipv4_list)]）"
     wizard_bind_addr="auto"
     wizard_bind_custom=""
     bind=""
@@ -129,14 +129,14 @@ hfish_state_set bind_addr "$([ -n "${bind}" ] && printf '%s' "${bind}" || printf
 
 # 2) 先算出即将写入的地址并逐条校验，非法地址不允许落盘（1.0.6）
 web_addr="$(hfish_web_listen_addr)" \
-    || { hfish_fail "无法生成管理台监听地址（监听地址='${wizard_bind_addr:-<空>}'，端口 ${HFISH_WEB_PORT}），请重新选择监听地址。"; exit 1; }
+    || { hfish_fail "无法生成管理台监听地址（监听地址='${wizard_bind_addr:-<空>}'，端口 ${HFISH_WEB_PORT}）。监听地址已固定为「自动（全部网卡）」，请重装应用后重试并附日志反馈。"; exit 1; }
 api_addr="$(hfish_api_listen_addr)" \
     || { hfish_fail "无法生成节点通信监听地址（端口 ${HFISH_API_PORT}）。"; exit 1; }
 for _pair in "web_addr=${web_addr}" "api_addr=${api_addr}"; do
     _key="${_pair%%=*}"
     _val="${_pair#*=}"
     if ! why="$(hfish_validate_listen_addr "${_val}" "${_key}")"; then
-        hfish_fail "生成的监听地址非法（${_key}=\"${_val}\"，原因：${why}），已中止配置写入。当前可用网卡 IPv4：[$(hfish_iface_ipv4_list)]，请在应用设置里重新选择监听地址后重试。"
+        hfish_fail "生成的监听地址非法（${_key}=\"${_val}\"，原因：${why}），已中止配置写入。监听地址固定为「自动（全部网卡）」，请记录本信息并重装应用后重试。"
         exit 1
     fi
 done
@@ -151,22 +151,19 @@ if hfish_apply_listen_config; then
     v6only="$(hfish_bindv6only)"
     v6sup="$(hfish_ipv6_support)"
     hfish_log "config_callback: 监听策略已生效 ipv6=${ipv6} bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\" bindv6only=${v6only} ipv6_support=${v6sup}"
-    # 用户已显式提交新的监听选择，清掉上一次启动的网卡回退标记，让本次选择真正生效
+    # 清掉上一次启动留下的网卡回退标记，避免历史状态影响本次保存结果
     rm -f "${HFISH_BIND_FALLBACK_FILE}" 2>/dev/null || true
-    # 网卡候选注入（1.0.9）：保存设置时按当前网卡刷新「监听地址」下拉候选，
-    # 下次打开设置页即可看到最新的网卡列表（控件不支持页面加载时枚举网卡）。
+    # 历史兼容：1.1.9 起向导不再有「监听地址」字段，候选注入仅在该项仍存在时生效，
+    # 否则直接跳过，不写任何候选、不影响保存结果。
     hfish_inject_bind_options "config" \
-        || hfish_log "warn: 保存时网卡候选刷新未生效，页面使用静态候选 + 手动填写"
+        || hfish_log "warn: 保存时网卡候选刷新未生效（1.1.9 起无「监听地址」字段，通常可忽略）"
     printf '监听配置已更新：IPv6 %s，监听地址 %s，已写入 %s（web_addr = "%s"，api_addr = "%s"）。重启应用后生效。\n' \
         "$([ "${ipv6}" = "1" ] && printf '已开启' || printf '已关闭')" \
         "$([ -n "${bind}" ] && printf '%s（仅该网卡）' "${bind}" || printf '自动（全部网卡）')" \
         "${CFG}" "${web_addr}" "${api_addr}"
     if [ -n "${bind}" ]; then
-        printf '说明：管理台只在本机 %s 上监听；节点通信端口 %s 不受影响（api_addr 保持 host 留空，否则 HFish 拼出的内置节点上报地址无法解析）。若该地址之后从网卡上消失，应用启动时会自动回退为「自动（全部网卡）」并记录日志。\n' \
-            "${bind}" "${HFISH_API_PORT}"
-        if [ "${ipv6}" = "1" ]; then
-            printf '提示：已指定监听网卡，管理台只在该 IPv4 地址上可访问，IPv6 地址无法访问管理台；如需 IPv6 访问，请把监听地址改为「自动（全部网卡）」。\n'
-        fi
+        # 历史配置兼容分支：1.1.9 起 bind 恒为空，正常不会进入；进入时只记日志，不输出用户提示
+        hfish_log "config_callback: 按历史配置的监听网卡 ${bind} 生效，节点通信端口 ${HFISH_API_PORT} 保持 host 留空"
     elif [ "${ipv6}" = "1" ]; then
         printf '双栈说明：IPv6 开启时写入 host 留空的 ":端口"，由 HFish（Go 运行时）建立双栈监听，IPv4 与 IPv6 地址都可访问，这也是官方 config.init.toml 的写法。\n'
         if [ "${v6only}" = "1" ]; then

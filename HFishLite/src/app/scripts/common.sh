@@ -28,7 +28,7 @@ HFISH_CACHE_DIR="${TRIM_PKGVAR}/cache"
 HFISH_LINK_DIR="/usr/share/hfish"
 HFISH_PID_FILE="${TRIM_PKGVAR}/app.pid"
 HFISH_STATE_FILE="${TRIM_PKGVAR}/.fpk_state"
-# 网卡候选注入标记（1.0.9）：记录最近一次把本机 IPv4 注入 wizard/config 下拉的时间、目标文件与 IP 列表
+# 网卡候选注入标记（1.0.9 引入）：记录最近一次把本机 IPv4 注入 wizard/config 候选的时间、目标文件与 IP 列表。\n# 1.1.9 起向导已无「监听地址」字段，注入链路只作历史兼容兜底，标记内容可能保持为空。
 HFISH_BIND_OPTIONS_FILE="${TRIM_PKGVAR}/.bind_options"
 # 监听网卡回退标记（1.0.9）：记录上次启动被判定"已不在本机"而回退的地址，
 # 用于压住平台可能重复注入的旧 wizard_bind_addr，避免每次启动都回退一遍。
@@ -606,16 +606,40 @@ hfish_is_installed() {
 
 # ---------- 监听地址 / IPv6 策略 ----------
 
+# 向导布尔字段取值归一：兼容 switch（true/false）与 checkbox（单选项/多选项、数组序列化、
+# 逗号或竖线分隔）两种字段类型的提交形态，命中任一真值即视为勾选/开启。
+# 为真返回 0；否则返回 1
+hfish_wizard_flag_true() {
+    local raw="${1:-}" norm="" item="" oifs=""
+    [ -n "${raw}" ] || return 1
+    norm="$(printf '%s' "${raw}" | tr '[:upper:]' '[:lower:]' | tr -d '[]" \t')"
+    [ -n "${norm}" ] || return 1
+    oifs="${IFS}"
+    IFS=',|; '
+    # shellcheck disable=SC2086
+    set -- ${norm}
+    IFS="${oifs}"
+    for item in "$@"; do
+        case "${item}" in
+            true|1|yes|on|开启|启用|是) return 0 ;;
+        esac
+    done
+    return 1
+}
+
 # 是否启用 IPv6 监听：向导变量优先，其次安装状态，默认关闭（显式 IPv4）
 # 输出 1 或 0
 hfish_opt_ipv6() {
-    local raw="${wizard_enable_ipv6:-}" st=""
-    case "${raw}" in
-        true|True|TRUE|1|yes|on) printf '1'; return 0 ;;
-        false|False|FALSE|0|no|off) printf '0'; return 0 ;;
-    esac
-    if [ -n "${raw}" ]; then
-        printf '0'
+    local raw="" st=""
+    # 1.1.9 起向导只提交勾选框（未勾选时可能为空串），字段只要被提交就以它为准，
+    # 与「该字段完全未提交」区分开，避免取消勾选后仍沿用状态文件里的旧值。
+    if [ -n "${wizard_enable_ipv6+x}" ]; then
+        raw="${wizard_enable_ipv6}"
+        if hfish_wizard_flag_true "${raw}"; then
+            printf '1'
+        else
+            printf '0'
+        fi
         return 0
     fi
     st="$(hfish_state_get ipv6 2>/dev/null)"
@@ -758,10 +782,11 @@ hfish_opt_bind() {
 #   - IPv6 开启：Go 显式设置 IPV6_V6ONLY=0，单 socket 同时接受 IPv4/IPv6；
 #   - 内核无 IPv6：Go 自动回落 IPv4 通配，IPv4 仍可访问。
 #
-# 1.0.9 起 web_addr 可由「监听地址」下拉选择限定到某块网卡（host 为该网卡 IPv4）；
-# 但 api_addr 必须保持 host 留空，原因同上：一旦 api_addr 写成具体 IP，HFish 拼出的
-# 内置节点上报地址会变成 "https://127.0.1" + 具体IP 这类无法解析的主机，内置节点永久离线。
-# 因此「指定网卡」只收敛管理台的对外暴露面，不影响节点通信端口 4434 的本机可达性。
+# 监听地址：1.1.9 起安装向导与应用设置的「监听地址」字段已整体移除，恒为「自动（全部网卡）」，
+# web_addr 固定写 host 留空。下面的 hfish_opt_bind / hfish_validate_bind 与「指定网卡」分支
+# 仅用于兼容历史配置与自愈链路，正常提交不会进入指定网卡形态。
+# api_addr 必须保持 host 留空：一旦写成具体 IP，HFish 拼出的内置节点上报地址会变成
+# "https://127.0.1" + 具体IP 这类无法解析的主机，内置节点永久离线。
 hfish_listen_addr() {
     local port="${1:-}"
     case "${port}" in
@@ -832,7 +857,8 @@ hfish_iface_has_addr() {
     return 1
 }
 
-# 本机 IPv4 与网卡名映射（每行 "IP 网卡名"），用于「监听地址」下拉的候选文案
+# 本机 IPv4 与网卡名映射（每行 "IP 网卡名"）；1.1.9 起见不到「监听地址」字段，
+# 该映射只服务于历史配置的绑定校验与自检脚本
 hfish_iface_ipv4_map() {
     local raw=""
     if command -v ip >/dev/null 2>&1; then
@@ -851,7 +877,7 @@ hfish_iface_ipv4_map() {
 
 # 把本机网卡 IPv4 写入 wizard/config 的「监听地址」options（1.0.9）
 # $1 = wizard/config 路径，其余参数 = "IP@网卡名"
-# 平台设置页的下拉候选只能来自 wizard/config 的静态 options，控件本身不支持运行时枚举网卡，
+# 平台设置页的下拉候选只能来自 wizard/config 的静态 options，控件本身不支持运行时枚举网卡（1.1.9 起该字段已移除，以下逻辑仅作历史兼容）；
 # 所以只能在安装/升级/保存/启动这些后端时点把当时的网卡写进配置文件，属于「尽力而为」：
 # 成功返回 0，缺少 python/node 或 JSON 结构不符返回 1（调用方退回静态候选（自动 / 手动填写），不得报错阻断）。
 hfish_write_bind_options() {
@@ -918,7 +944,7 @@ sys.exit(0)
 PYEOF
 }
 
-# 探测运行时可写的 wizard/config 并把本机 IPv4 注入下拉候选（1.0.9）
+# 探测运行时可写的 wizard/config 并把本机 IPv4 注入候选（1.0.9 引入；1.1.9 起向导无该字段，找不到就跳过）
 # $1 = 触发时点标记（install / upgrade / config / start）
 # 成功：返回 0 并写标记文件 ${HFISH_BIND_OPTIONS_FILE}；失败：返回 1，仅记日志，不阻断主流程。
 hfish_inject_bind_options() {
@@ -998,7 +1024,7 @@ hfish_heal_bind_addr() {
     # 仅改本进程变量与状态文件不足以压住它，hfish_opt_bind 会用这个标记把同一旧地址继续按自动处理。
     printf '%s\n' "${prev}" > "${HFISH_BIND_FALLBACK_FILE}" 2>/dev/null \
         || hfish_log "warn: bind heal: 写入 ${HFISH_BIND_FALLBACK_FILE} 失败，若平台重新注入旧地址可能触发再次回退"
-    hfish_log "bind heal[${tag}]: 所选监听网卡地址 ${prev} 当前不在本机（当前可用网卡 IPv4：[${list}]），已自动回退为「自动（全部网卡）」，管理台改为在全部网卡上监听，端口仍为 ${HFISH_WEB_PORT}。如需继续只暴露单块网卡，请在应用设置里重新选择监听地址。"
+    hfish_log "bind heal[${tag}]: 所选监听网卡地址 ${prev} 当前不在本机（当前可用网卡 IPv4：[${list}]），已自动回退为「自动（全部网卡）」，管理台改为在全部网卡上监听，端口仍为 ${HFISH_WEB_PORT}。1.1.9 起监听地址固定「自动（全部网卡）」，无需也无法在应用设置里重新选择。"
     printf '%s' "${prev}"
     return 0
 }
@@ -1049,7 +1075,7 @@ hfish_ipv6_support() {
 # $1 = 地址值；$2 = 键名（web_addr / api_addr，缺省按 web_addr 处理）
 #   api_addr：唯一合法写法是 host 留空的 ":端口"（HFish 用 "https://127.0.0.1"+api_addr 拼内置节点
 #             上报地址，任何非空 host 都会被拼成无法解析的主机，内置节点永久离线）；
-#   web_addr：允许 host 留空的 ":端口"，也允许本机网卡 IPv4 的 "IP:端口"（1.0.9 新增下拉选择）。
+#   web_addr：允许 host 留空的 ":端口"，也允许本机网卡 IPv4 的 "IP:端口"（1.0.9 引入；1.1.9 起向导不再提供选择，实际恒为 host 留空）。
 # "0.0.0.0:4433"、"[::]:4433"、":::4433" 一律拒绝。
 # 失败时 stdout 输出原因，返回 1
 hfish_validate_listen_addr() {
@@ -1226,7 +1252,8 @@ hfish_set_toml_port() {
 }
 
 # 把 web_addr / api_addr 按当前监听网卡与 IPv6 策略一次性写入配置
-# 1.0.9：web_addr 跟随「监听地址」选择（自动=host 留空；指定网卡=该网卡 IPv4），
+# 1.1.9 起监听地址恒为「自动（全部网卡）」，web_addr 固定 host 留空；仅当历史状态里
+#       仍记录着某块网卡 IPv4 时才跟随该值（兼容分支）。
 #       api_addr 恒为 host 留空的 ":端口"（保证内置节点上报地址可解析）。
 hfish_apply_listen_config() {
     local cfg="${HFISH_DATA_DIR}/config.toml" web="" api="" ipv6="" v6only="" host=""
@@ -1256,16 +1283,18 @@ hfish_apply_listen_config() {
 }
 
 # ---------- 安装向导网络设置落盘（1.1.1） ----------
-# 安装向导「网络监听」步骤提供 wizard_enable_ipv6 与 wizard_bind_addr（1.1.7 起监听地址在向导中以单选项
-# 下拉呈现，候选仅「自动（全部网卡）」一项，安装阶段不可更改；wizard_bind_custom 不在向导中出现，
-# 仅在 wizard/config 中用于装后手填 IPv4），
+# 1.1.9 起向导不再提供监听地址字段：wizard_bind_addr 固定按「自动（全部网卡）」处理，
+# wizard_bind_custom 恒为空；安装向导与应用设置只提交 wizard_enable_ipv6 勾选框，
 # 安装阶段由 hfish_install.sh 的 ensure_config 首次写入 config.toml；本函数在安装回调里再显式复核一次，
 # 把选择持久化到状态文件并按当前配置重写 web_addr / api_addr，保证「安装时设置 = 初始配置」。
-# 任何失败只记日志不阻断安装：安装后仍可在「应用设置 → 网络监听」修改。
+# 任何失败只记日志不阻断安装。
 # $1 = 调用场景（install/upgrade），仅用于日志。
 hfish_apply_wizard_network() {
     local ctx="${1:-install}" ipv6="" bind="" why="" cfg="${HFISH_DATA_DIR}/config.toml" web_addr="" api_addr=""
-    [ -n "${wizard_enable_ipv6:-}${wizard_bind_addr:-}${wizard_bind_custom:-}" ] || return 0
+    # 三个字段都未被提交时才跳过（勾选框取消勾选时值为空串，仍需落盘）
+    if [ -z "${wizard_enable_ipv6+x}${wizard_bind_addr+x}${wizard_bind_custom+x}" ]; then
+        return 0
+    fi
     ipv6="$(hfish_opt_ipv6)"
     if ! bind="$(hfish_opt_bind)"; then
         why="${HFISH_BIND_ERROR:-地址格式不合法}"

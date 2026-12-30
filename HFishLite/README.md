@@ -7,7 +7,7 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用标识 `appname` | `HFishLite` |
-| 当前版本 | 1.1.7 |
+| 当前版本 | 1.2.0 |
 | 架构 | `all`（安装时按 `uname -m` 取官方 `linux-amd64` 或 `linux-arm64` 安装包） |
 | 服务端口 | 4433（Web 管理台，HTTPS）；4434（节点通信，由 HFish 自身监听，`manifest` 不声明） |
 | 运行身份 | `run-as=root`（仅安装/卸载系统集成等特权步骤，与包内 `config/privilege` 一致）；管理台与业务进程以应用专属低权限用户 `HFishLite` 运行，启动前回收 root 残留并拒绝以 UID 0 启动 |
@@ -25,27 +25,25 @@
 
 ## 运行设置（应用设置 → 运行设置 → 网络监听）
 
-页面只有一个步骤「网络监听」，共 3 个可填写项与 3 条说明，文案只保留功能说明与填写要求（约 200 字）。
+页面只有一个步骤「网络监听」，只有一项可控字段，另有 3 条说明。
 
 | 字段 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `wizard_enable_ipv6` | `switch` | `false` | 开启后管理台在 IPv4 与 IPv6 上均可访问；关闭时只监听 IPv4 |
-| `wizard_bind_addr` | `select` | `auto` | 管理台监听地址，见下方选项表 |
-| `wizard_bind_custom` | `text` | 空 | 仅当上一项选「手动填写网卡地址...」时生效，只接受 IPv4（四段 0–255），不得带端口；留空按「自动」处理 |
+| `wizard_enable_ipv6` | `checkbox` | `"关闭"` | 勾选框与标签「启用 IPv6 监听」同一行。勾选「开启」后管理台同时监听 IPv4 与 IPv6；不勾选（关闭，默认）只监听 IPv4。选项为 `{"label":"开启","value":"开启"}` |
 
-「监听地址」下拉选项：
+呈现与行为：
 
-| 选项文案 | 值 | 行为 |
-| --- | --- | --- |
-| 自动（全部网卡） | `auto` | 管理台写 `web_addr = ":4433"`，监听全部网卡 |
-| 本机各网卡 IPv4（带网卡名） | 具体 IPv4 | 安装、升级、保存设置与每次启动时按当前网卡动态注入候选，选定后写 `web_addr = "<IP>:4433"` |
-| 手动填写网卡地址... | `custom` | 走 `wizard_bind_custom` 手填 IPv4，用于候选未覆盖的场景；需要仅本机访问时在此手填 `127.0.0.1`（后端校验照常接受） |
+- **同行**：勾选框与其标签处于同一行，不再出现「标签独占一行、控件另起一行」。安装向导「网络监听」步骤与本页形态一致。
+- **只读态单一状态**：应用设置只读态只显示当前状态一个标签——勾选显示「开启」，未勾选显示「关闭」，不再并列两个状态。标签样式的亮/灰由客户端渲染决定，应用侧无颜色字段。
+- **监听地址固定**：恒为「自动（全部网卡）」，安装向导与本页均不展示该字段，也不提供手动填写；需要限定访问来源请用系统防火墙或上游安全策略。
+- **端口固定**：管理台 4433（`manifest.service_port` 声明并检测），节点通信 4434（由 HFish 自身监听，需从外部访问请在防火墙放行）。
 
-补充行为：
+补充（实现约束，不随界面变化）：
 
-- 节点通信地址 `api_addr` 恒为 `":4434"`。HFish 3.3.6 用 `"https://127.0.0.1" + api_addr` 拼接内置节点上报地址，`api_addr` 带 host 会导致内置节点永久离线，故不随监听地址变化。
-- 候选注入由 `hfish_inject_bind_options` 用 `python3` / `python` 原子写入 `wizard/config`；解释器缺失或结构不符时只记 `warn` 日志并保留静态候选 + 手动填写，不阻断安装与启动。
-- **启动自愈**：所选网卡地址在启动时已不在本机（网卡下线、DHCP 换址）时，自动回退为「自动（全部网卡）」并写 `bind heal` 日志，落回退标记防止平台重复注入旧地址，避免管理台不可达。保存设置时清除回退标记并刷新候选。
+- 节点通信地址 `api_addr` 恒为 `":4434"`：HFish 3.3.6 用 `"https://127.0.0.1" + api_addr` 拼接内置节点上报与登录地址，带 host 会拼出无法解析的地址导致内置节点永久离线，故不随任何选项变化。
+- 勾选「开启」时写入 Go 双栈合法写法（host 留空 `web_addr = ":4433"`、`api_addr = ":4434"`），系统无 IPv6 时自动退化为仅 IPv4；取消勾选回到 IPv4 通配。
+- `hfish_opt_ipv6` 以 `${wizard_enable_ipv6+x}` 判断字段是否提交，避免「取消勾选后提交空串」被误读为未提交而回退旧状态；`hfish_wizard_flag_true` 同时识别 `true|1|yes|on|开启|启用|是`。
+- `hfish_validate_bind`、`hfish_inject_bind_options` 与启动自愈等逻辑保留在代码中作为兜底，1.1.9 起不再参与界面展示。
 
 ## 低端口蜜罐与「蜜罐部分离线」
 
@@ -53,12 +51,30 @@
 
 ## 版本历史
 
+### 1.2.0（2026-12-30）
+- **IPv6 呈现统一为「勾选框 + 标签同行」**：应用设置「运行设置」与安装向导「网络监听」的勾选框与其标签「启用 IPv6 监听」放在同一行，不再出现标签独占一行、控件另起一行的两行形态。
+- **取值汉字化**：`initValue="关闭"`，选项 `{"label":"开启","value":"开启"}`，两处选项文案统一为「开启」，只读态不再出现 `false` / `开启 IPv6` 混排。
+- **只读态单一状态**：应用设置只读态只显示当前状态一个标签，勾选为「开启」、未勾选为「关闭」。
+- **脚本真值**：`hfish_wizard_flag_true` 增加中文真值 `开启|启用|是`；`hfish_opt_ipv6` 用 `${wizard_enable_ipv6+x}` 区分「字段未提交」与「提交空值」，取消勾选即回到仅监听 IPv4；卸载确认勾选框沿用同一判据。
+- **文案重写**：向导 `tips` 与 `manifest.desc` / `changelog` 按最新行为重述监听范围、固定端口与 4434 放行、监听地址固定「自动（全部网卡）」、低端口蜜罐「部分离线」属预期。
+
+### 1.1.9（2026-12-30）
+- **监听地址彻底固定为「自动（全部网卡）」**：`wizard/install` 删除 `wizard_bind_addr` 下拉与 `wizard_bind_custom` 输入，`wizard/config` 同步删除同一组字段，安装向导与应用设置均不再出现「监听地址」。
+- **脚本兜底保留**：`hfish_install.sh` 入口显式置 `wizard_bind_addr="auto"`、`wizard_bind_custom=""` 并记日志；`hfish_validate_bind` 等校验函数与网卡候选注入保留在代码中，作为历史配置兼容与自愈链路。
+- **提示改写**：安装须知与运行设置说明改为「监听地址固定、两处均不可改，需要限定来源请用防火墙或上游策略」。
+- 新增 `HFishLite1.1.9.fpk`（136,572 字节，SHA256 `f911009d1ad99d8af5d9a43a9d5284ff93753e4ae9a0cf24a1013a05f6cad314`），包内校验 20/20、`manifest.checksum` 与 `app.tgz` MD5 一致。
+
+### 1.1.8（2026-12-30）
+- **IPv6 字段由 `switch` 改回 `checkbox` 勾选框**：真机截图确认胶囊开关渲染为「标签独占一行、开关在下方左侧」，与「控件与文字同行」的预期不符，故改用勾选框。
+- `wizard/install` 与 `wizard/config` 的 `wizard_enable_ipv6` 均改为 `checkbox`，`initValue` 用字符串，`options` 带 `label` 与 `value`。
+- 新增 `HFishLite1.1.8.fpk`（136,855 字节，SHA256 `1e5fee115186fcd72da3939fafd73473f63692cb35ebb0be408a7323eae8723e`）。
+
 ### 1.1.7（2026-12-29）
 
 安装向导「网络监听」按真机反馈校正展示形态：
 
 - **恢复「监听地址」字段**：样式与「应用设置 → 网络监听」一致（下拉），但 `options` 只有唯一一项「自动（全部网卡）」、`initValue=auto`，安装阶段不存在其它可选值，等同于固定自动且不可更改。
-- **IPv6 开关与文字同行**：沿用平台 `switch` 默认渲染（文字在左、胶囊开关在右、同一水平行）；向导 JSON 无布局字段，左右顺序由客户端渲染决定，应用侧无法改为开关在左。
+- **IPv6 开关与文字同行（历史口径）**：本版沿用平台 `switch` 默认渲染；向导 JSON 无布局 / 对齐字段，左右顺序由客户端决定。真机复核后 1.1.8 起改用 `checkbox` 勾选框，1.2.0 起勾选框与标签同行、取值为汉字「关闭 / 开启」，以本节后续版本为准。
 - **提示文案重构**：开关下方说明 IPv6 开启/关闭的可访问范围与防火墙前置条件；下拉下方说明安装阶段固定「自动（全部网卡）」的平台原因（安装向导不支持列出本机网卡），并给出装后在「应用设置 → 网络监听」选网卡或手填 IPv4 的替代路径。
 - **后端未改**：安装脚本入口继续兜底 `wizard_bind_addr=auto`；`wizard/config` 完整下拉、网卡候选注入与启动自愈逻辑保持不变。
 - 新增 `HFishLite1.1.7.fpk`（136,319 字节），1.1.6 归档为 `HFishLite_1.1.6_prev.fpk`。
@@ -123,42 +139,30 @@
 
 本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本未在仓库中提供安装包。
 
-## 测试状态（1.1.7）
-
+## 测试状态（1.2.0）
 | 验证项 | 结果 |
 | --- | --- |
-| 生命周期脚本语法检查（13 个脚本，`bash -n`） | 13 项通过，失败 0 |
-| 包内 `META-INF/checksums.json` 逐文件校验 | 20 个条目全部一致，失败 0 |
-| 打包前自检 `tools/check_wizard.py` | 6 项通过，0 项警告，0 项失败 |
-| 设备端自检脚本 `scripts/hfish_net_check.sh` | 已随包提供，`bash -n` 通过；设备上按 `PASS` / `WARN` / `FAIL` 输出 |
-| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5，均 `4de470c73bbdf367cb64910a8ec32c41` |
-| 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256`，签名 256 字节 |
+| 生命周期脚本语法检查（`bash -n`） | 通过，失败 0 |
+| 打包前自检 `tools/check_wizard.py` | 6 项通过，0 项警告，0 项失败（`install` 3 步 / 4 字段、`config` 1 步 / 1 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段） |
+| 向导 JSON 合法性 | 4 个文件均可解析 |
+| 包内 `META-INF/checksums.json` 逐文件校验 | 20/20 一致 |
+| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5 |
+| 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256` |
+| 真机验证 | **未完成**：勾选框是否与标签同行、只读态是否只显示一个状态标签、汉字取值提交后是否按预期开启双栈，均需安装后确认 |
 
 ## 安装包
-
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
-| `HFishLite1.1.7.fpk`（当前版本） | 136,319 字节 | `f4b373daf8484b8e8bf672a5a3263e77b458d11bdc77584366dfcd3ba58d3451` |
-| `HFishLite1.1.6.fpk` | 136,379 字节 | `d30023b117b0f12097270457ba27f70578ba927c3672561deeb511924a338c83` |
-| `HFishLite1.1.5.fpk` | 135,925 字节 | `3d908b9d6dbaebaf00d34758ee99feb707364c8b7ef49c590d3f8fad2a242c59` |
-| `HFishLite1.1.2.fpk` | 134,132 字节 | `811f308579bf3d2208a83ce12e9b3f08e72b310977a22ec545cf135a5e7035d2` |
-| `HFishLite1.1.0.fpk` | 133,327 字节 | `9b887918733bc9c656f1deabe3c490d3ffaff58e8c8495c0584ba230b1088b05` |
-| `HFishLite1.0.9.fpk` | 137,538 字节 | `5e1c57da6276acb4f6acf4af46b17cbfa78bf12fd4f5584979f200fd03132275` |
+| `HFishLite1.2.0.fpk` | 136,657 字节 | `e5d5dfb51f65084ff463472a9178c5e7f36a2d7f8cb30b647416d923287c009f` |
 
-包体小于 100 MB，安装包随仓库发布，`fnpack.json` 中 `download_url` 使用仓库相对路径 `HFishLite/HFishLite1.1.7.fpk`；同一份包同时作为 `v1.1.7` GitHub Release 资产提供下载。
-
-下载后可核对（Linux / macOS）：
-
-```bash
-echo "f4b373daf8484b8e8bf672a5a3263e77b458d11bdc77584366dfcd3ba58d3451  HFishLite1.1.7.fpk" | sha256sum -c -
-```
+> 1.1.9 及更早的包保留在构建目录，可用于回滚：`HFishLite1.1.9.fpk`（136,572 字节）、`HFishLite1.1.8.fpk`（136,855 字节）、`HFishLite1.1.7.fpk`（136,319 字节）。
 
 ## 校验
 
 - 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`（与 `HFish` 应用同一开发者证书）。
 - `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致。
 - 包内 `app.tgz` 顶层为 `config`、`scripts`、`ui`，不含统一网关文件。
-- `manifest` 关键字段：`appname=HFishLite`、`version=1.1.7`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
+- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.0`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
 
 ## 源码
 
@@ -169,7 +173,7 @@ FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一
 ## 构建
 
 ```text
-fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.1.7.fpk
+fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.0.fpk
 ```
 
 打包成功后不得再修改包内文件；应用内容变化必须递增版本并重新构建。

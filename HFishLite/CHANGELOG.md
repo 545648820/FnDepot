@@ -2,6 +2,45 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.2.0] - 2026-12-30
+
+### 变更
+
+- **IPv6 呈现统一为「勾选框 + 标签同行」**：`wizard/config` 与 `wizard/install` 的 `wizard_enable_ipv6` 均为 `checkbox`，勾选框与标签「启用 IPv6 监听」处于同一行。
+- **取值汉字化**：`initValue="关闭"`，`options` 为 `[{"label":"开启","value":"开启"}]`，安装向导原「开启 IPv6」选项文案同步改为「开启」，两处一致。
+- **只读态单一状态**：应用设置只读态只显示当前状态一个标签（勾选「开启」/ 未勾选「关闭」），不再并列两个状态。
+- **脚本真值扩展**：`app/scripts/common.sh` 与 `cmd/_shared/common.sh` 的 `hfish_wizard_flag_true` 增加 `开启|启用|是`；`hfish_opt_ipv6` 保持 `${wizard_enable_ipv6+x}` 判断，取消勾选即回到仅 IPv4 监听。
+- **文案重写**：`wizard/config`、`wizard/install`、`wizard/uninstall` 的 `tips` 与 `manifest.desc`、`manifest.changelog` 全部按最新行为重述：勾选/不勾选的实际监听范围、4433 由本应用声明并检测、4434 由 HFish 自身监听需自行放行、低端口蜜罐「部分离线」属预期且主程序无 `setcap`。**应用介绍（`manifest.desc`）与安装须知不再出现「监听地址」相关表述**，安装向导全文该词出现 0 次；应用设置页也不再出现「监听地址」相关说明，向导与应用介绍中该词出现 0 次。
+- **文档同步**：`src/README.md` 新增「0.14 1.2.0 变更要点」并修正 4.2 / 8 / 10 / 11 章的过时口径；根目录 `README.md` 的运行设置、版本历史、测试状态、安装包、校验与构建段落同步至 1.2.0。
+
+### 验证
+
+- `tools/check_wizard.py`：6 项通过、0 警告、0 失败（`install` 3 步 / 4 字段、`config` 1 步 / 1 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段、`manifest version` 与 `changelog` 一致、`desktop_uidir=ui` 存在）。
+- 四个向导文件 `ConvertFrom-Json` 解析通过。
+- `bash -n app/scripts/common.sh`、`bash -n cmd/_shared/common.sh` 返回 0。
+- 未验证项：勾选框与标签是否真机同行、只读态是否只显示一个状态标签、平台是否接受汉字取值并持久化——均需安装后确认。
+
+## [1.1.9] - 2026-12-30
+
+### 变更
+
+- **监听地址彻底固定为「自动（全部网卡）」**：`wizard/install` 删除 `wizard_bind_addr`（`select`）与 `wizard_bind_custom`（`text`），`wizard/config` 同步删除同一组字段；安装向导与应用设置均不再展示「监听地址」，也不提供手动填写。
+- **脚本兜底保留**：`app/scripts/hfish_install.sh` 入口显式置 `wizard_bind_addr="auto"`、`wizard_bind_custom=""` 并记日志；`hfish_validate_bind`、`hfish_web_listen_addr`、`hfish_inject_bind_options` 与启动自愈逻辑保留，用于历史配置兼容。
+- **提示改写**：安装须知第③条与运行设置说明统一为「监听地址固定、两处均不可改，需限定来源请用系统防火墙或上游安全策略」。
+- 新增 `HFishLite1.1.9.fpk`（136,572 字节，SHA256 `f911009d1ad99d8af5d9a43a9d5284ff93753e4ae9a0cf24a1013a05f6cad314`）。
+
+### 验证
+
+- `tools/check_wizard.py` 6 项通过；`bash -n` 通过；包内 `checksums.json` 20/20 一致；`manifest.checksum` 与 `app.tgz` MD5 一致；签名与证书齐全。
+
+## [1.1.8] - 2026-12-30
+
+### 变更
+
+- **IPv6 字段由 `switch` 改为 `checkbox`**：真机截图确认平台 `switch` 渲染为「标签独占一行、胶囊开关在下方左侧」，与「控件与文字同一行」的预期不符，改用勾选框。
+- `wizard/install` 与 `wizard/config` 的 `wizard_enable_ipv6` 改为 `checkbox`：`initValue` 必须为字符串（数组会被 `fnpack build` 拒绝），`options` 必须有非空项且每项含 `label` 与 `value`。
+- 新增 `HFishLite1.1.8.fpk`（136,855 字节，SHA256 `1e5fee115186fcd72da3939fafd73473f63692cb35ebb0be408a7323eae8723e`）。
+
 ## [1.1.7] - 2026-12-29
 
 ### 变更
