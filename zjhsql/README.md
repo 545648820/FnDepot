@@ -8,8 +8,6 @@
 | 最新版本 | 1.2.7 |
 | 架构 | all（x86_64 / aarch64 全功能） |
 | 服务端口 | 23180 |
-| 应用源仓库 | FnDepot：[https://github.com/w5456448820/FnDepot](https://github.com/w5456448820/FnDepot) |
-| 上游源码 | [id-number-generator](https://github.com/w5456448820/id-number-generator) |
 | 当前安装包 | `zjhsql-1.2.7-all.fpk`（历史版本在 `history/`） |
 | 包签名 | 开发者证书签名（`META-INF/`：`developer.crt` / `signature.json` / `checksums.json`），1.1.7 起生效 |
 
