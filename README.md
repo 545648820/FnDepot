@@ -18,7 +18,7 @@
 | 应用 | 应用标识 | 最新版本 | 架构 | 服务端口 | 源码 | 详情 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 证件号生成器 | `zjhsql` | 1.2.7 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/w5456448820/id-number-generator) | [README](zjhsql/README.md) |
-| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | [HFish/src](HFish/src/README.md)（FPK 工程，已入库；官方二进制不入库） | [README](HFish/README.md) |
+| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | 已废弃，后续不在更新 | [README](HFish/README.md) |
 | HFish 蜜罐（轻量版） | `HFishLite` | 1.1.7 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
 
 - 应用源仓库（飞牛版本）：<https://github.com/w5456448820/FnDepot>。
