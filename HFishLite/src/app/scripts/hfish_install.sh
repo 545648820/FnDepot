@@ -5,7 +5,7 @@
 #       → 回收官方脚本的副作用（root 进程、crontab 守护项、/etc/profile 追加行）
 #       → 目录权限归属应用专属低权限用户 + 清除文件能力（不授予 setcap；蜜罐启用状态不改，
 #         非 root 无法绑定 1024 以下端口，控制台「蜜罐部分离线」属预期）
-#       → 记录安装状态（含监听地址与 IPv6 策略）
+#       → 记录安装状态（含监听地址）
 # 幂等：目标版本已完整安装时直接跳过；--force 强制重新部署程序文件（保留数据与配置）。
 set -u
 
@@ -592,8 +592,10 @@ ensure_config() {
         cp -f "${src}" "${cfg}" 2>/dev/null || fail "无法生成配置文件 ${cfg}。"
         hfish_log "config.toml created from ${src}"
     fi
-    # 写入监听地址：1.0.8 起一律写 host 留空的 ":4433" / ":4434"（与官方 config.init.toml 一致），
-    # 不再写 "0.0.0.0:端口"——那会被 HFish 拼成 "https://127.0.10.0.0.0:4434"，导致内置节点离线。
+    # 写入监听地址（1.2.8 起管理台改为「回环 + 前置转发」）：web_addr 固定写
+    # "127.0.0.1:14433"（对外 4433 由 python 转发进程绑 0.0.0.0 提供，纯 IPv4 通配）；
+    # api_addr 写本机网卡 IPv4 "<IP>:4434"——api_addr 不能写 "0.0.0.0:4434"，
+    # 那会被 HFish 拼成 "https://127.0.10.0.0.0:4434" 导致内置节点离线。
     hfish_apply_listen_config || hfish_log "warn: 写入监听地址失败"
     # 内置节点上报地址自愈（1.0.8）：安装与升级（hfish_install.sh --force）都会走到这里。
     # 数据库还没生成时只记录 skipped，不影响安装；生成后再纠正历史非法 server_addr。
@@ -731,15 +733,13 @@ apply_permissions() {
 }
 
 write_state() {
-    local ipv6 bind
-    ipv6="$(hfish_opt_ipv6)"
+    local bind
     bind="$(hfish_opt_bind 2>/dev/null)" || bind="${HFISH_DEFAULT_BIND}"
     cat > "${HFISH_STATE_FILE}" 2>/dev/null <<EOF
 version=${HFISH_VERSION}
 arch=${HFISH_ARCH}
 package=${HFISH_PACKAGE}
 service_user=${HFISH_SVC_USER}
-ipv6=${ipv6}
 bind_addr=${bind}
 lowport=none-granted
 lowport_note=honeypots-unchanged-partial-offline-below-1024-expected
@@ -753,12 +753,11 @@ EOF
 main() {
     hfish_diag "installer main enter: force=${HFISH_FORCE} argv=$*"
 
-    # 1.1.6：安装阶段监听地址固定为「自动（全部网卡）」。安装向导已不再收集该值，
-    # 这里再显式压住平台可能残留的旧向导变量，保证安装时一律在全部网卡上监听；
-    # 单网卡监听请在安装完成后到「应用设置 → 网络监听」选择。
+    # 1.2.8：web_addr 固定为回环 127.0.0.1:14433，对外 4433 由前置转发进程绑 0.0.0.0 提供。
+    # 安装向导不再收集监听地址，这里显式压住平台可能残留的旧向导变量，保证安装时按回环落盘。
     wizard_bind_addr="auto"
     wizard_bind_custom=""
-    hfish_log "install: 监听地址按安装阶段固定值处理 bind=auto（全部网卡）"
+    hfish_log "install: 监听地址按安装阶段固定值处理（web_addr=$(hfish_web_listen_addr)，对外 $(hfish_web_forward_addr) 由前置转发提供）"
 
     hfish_diag_begin "installer.require_root"
     require_root
@@ -824,7 +823,7 @@ main() {
     hfish_align_version_state "${HFISH_VERSION}" "install-deploy" \
         || fail "部署后版本目录 ${HFISH_DATA_DIR}/${HFISH_VERSION} 不完整（缺少 hfish），无法启动 HFish。请检查存储空间与安装包完整性。"
     # 官方 install.sh 会自行启动一次 HFish（随后被回收）：先行写入仅 IPv4 的监听配置，
-    # 保证任何瞬间的监听都不默认带上公网 IPv6。
+    # 保证任何瞬间的监听只落在 IPv4 上。
     ensure_config
     hfish_diag_end 0
 

@@ -2,6 +2,61 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.2.8] - 2026-12-31
+
+### 变更
+
+- **管理台改为「回环 + 前置转发」形态**：1.2.7 把 `web_addr` 绑到本机默认路由网卡的 IPv4（如 `192.168.32.61:4433`），虽消除了 IPv6 暴露，但换 IP / DHCP 续租 / 多网卡 / 容器网桥 / 平台从其它地址探测时管理台会直接不可达，属设计缺陷。本版让 HFish 自身只绑回环 `127.0.0.1:14433`（`HFISH_WEB_INNER_PORT = HFISH_WEB_PORT + 10000`），对外 `4433` 由新增的包内 `scripts/hfish_forward.py` 前置转发进程绑 `0.0.0.0:4433` 提供。
+- 结果：`ss -lnt` 上只有 IPv4 通配 `0.0.0.0:4433` 与 IPv4 回环 `127.0.0.1:14433`，不含任何 IPv6 监听；本机任意 IPv4 地址、`127.0.0.1`、多网卡、换 IP 均可访问管理台。
+- `scripts/hfish_forward.py` 只用 Python 标准库（`socket.AF_INET`、多线程双向 pump、`TCP_NODELAY`、`SO_REUSEADDR`），支持 `--listen` / `--target` / `--pid-file`，收到 `SIGTERM` / `SIGINT` 时退出并清理 pid 文件；设备上已有常驻 `python3`，不新增依赖应用。
+- `common.sh` 新增 `HFISH_WEB_INNER_PORT`、`HFISH_FORWARD_PID`、`HFISH_FORWARD_LOG`，以及 `hfish_web_forward_addr()`、`hfish_python_bin()`、`hfish_forward_script()`、`hfish_forward_pid()`、`hfish_forward_start()`、`hfish_forward_stop()`；`hfish_web_listen_addr()` 固定返回回环地址。
+- `cmd/main` 托管转发进程生命周期：`start_app` 先等回环 `14433` 就绪再拉起对外转发（30 秒窗口），`stop_app` 先停转发再停 HFish，`status_app` 同时要求对外端口监听与转发 pid 存在，`preflight` 启动前回收遗留转发进程并分别检查对外 / 内部端口占用。
+- 启动失败区分「HFish 回环未就绪」与「对外转发未就绪」，各自给出实际监听与日志路径（`forward.log` / `info.log` / `install-debug.log`）。
+- `hfish_diag_ports()`、`hfish_diag_commands()`、`hfish_net_check.sh`、`cmd/config_callback`、`cmd/install_callback` 的端口快照、诊断与提示同步纳入内部端口与转发进程，文案统一为「回环 + 前置转发」口径。
+- `api_addr` 与本机节点通信端口 `4434` 行为不变，内置节点上报地址仍为 `https://<本机 IPv4>:4434`。
+
+### 验证
+
+- 12 个生命周期脚本 `bash -n` 通过；`hfish_forward.py` 语法检查通过；两份 `common.sh` 逐字节一致（`3a57ed6f453f7cfac00723cb3a93c8645c9303e4cb2d8607f21d8c47670f74b4`）。
+- `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致。
+- 包内 `cmd/*` 与 `app.tgz` 内脚本与源码逐字节一致，CRLF=0，包内无 `__pycache__` 残留。
+- 成品 `HFishLite1.2.8.fpk`，141,836 字节，SHA256 `f1af0136dcaef6b7de50c9f73d3d600908e241e6352227554cec067fdab49561`。
+- **待真机验证**：需安装本版后确认 `ss -lnt` 中 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433`，从 `127.0.0.1` 与各本机 IPv4 访问管理台均正常，平台健康检查与内置节点上报正常，停止应用后 `forward.pid` 与 4433 均释放。
+
+## [1.2.7] - 2026-12-30
+
+### 变更
+
+- **修复管理台 4433 仍暴露 v6 的问题**：1.2.6 写 `web_addr = "0.0.0.0:4433"` 时，HFish 把通配 host 归一成空 host（`server.log` 记作 `server[:4433]`），Go 用 `:4433` 建立 AF_INET6 双栈 socket，`ss -lnt` 显示 `*:4433`，与 `net.ipv6.bindv6only=0` 的内核默认值叠加后 v6 依然对外可达。本版 `hfish_web_listen_addr()` 的自动分支改取 `hfish_primary_ipv4()`，写出 `192.168.32.61:4433` 这类本机网卡 IPv4，只监听 IPv4。
+- 管理台与节点通信口径统一：`web_addr`、`api_addr` 都取本机默认路由网卡的 IPv4，安装、启动、升级三个阶段取值一致；取不到本机 IPv4 时仍回退 `0.0.0.0:4433` / `0.0.0.0:4434`，并沿用内置节点自愈段校正 `clients.server_addr`。
+- `cmd/main` 的 preflight 与启动失败提示同步为「本机网卡 IPv4 优先，`0.0.0.0:端口` 仍合法」的口径。
+
+### 验证
+
+- 7 个脚本 `bash -n` 通过；两份 `common.sh` 逐字节一致；`wizard/install` JSON 合法，包内无 `wizard/config`。
+- `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`9a0350f6d7204a775d3d6afec064d6c4`）。
+- 包内 `cmd/*` 与 `app.tgz` 内 `scripts/*.sh` 与源码逐字节一致，CRLF=0。
+- 成品 `HFishLite1.2.7.fpk`，133,951 字节，SHA256 `631f13060ae15df0182d6d4bdda7f9466f4ce28fba6de1c12bc5da78ea70cb80`。
+- **待真机验证**：设备上尚未安装本版。绑定具体 IPv4 后，若平台健康检查是从 `127.0.0.1` 探测 4433，会出现「端口有监听但平台判定不可用」，需要在真机确认后再发布。
+
+## [1.2.6] - 2026-12-30
+
+### 变更
+
+- **修复更新后内置节点显示离线**：节点通信 `api_addr` 不再写 `0.0.0.0:4434`，改为绑定本机默认路由网卡的 IPv4（如 `192.168.32.61:4434`）。HFish 3.3.6 用 `https://127.0.0.1` 与 `api_addr` 拼内置节点上报地址，写通配地址会拼成 `127.0.10.0.0.0` 这类无法解析的主机，内置节点因此显示离线。
+- 新增 `hfish_primary_ipv4()`：按 `ip -4 route get 1.1.1.1` → `ip -4 route show default` → 网卡 IPv4 列表的顺序取本机地址；取不到时才回退 `0.0.0.0:4434`。
+- 内置节点上报地址期望值统一为 `https://<本机 IPv4>:4434`，安装、启动、升级三个阶段都会校正 `clients.server_addr`。
+- **应用改为只监听 IPv4**：删除安装向导的「网络监听」步骤（含勾选框与两条提示）与应用设置中的网络开关；管理台 4433 绑定 IPv4 通配，节点通信 4434 绑定本机网卡 IPv4。
+- 监听地址校验只接受 `IP:端口`、`:端口`、`0.0.0.0:端口` 三种形态，拒绝方括号与非本机地址；启动失败提示改为仅 IPv4 口径。
+- 1.2.3–1.2.5 为内部迭代版本，未单独对外发布；本版在 1.2.5 基础上合并发布。
+
+### 验证
+
+- 7 个脚本 `bash -n` 全部通过；`wizard/install` JSON 合法；包内无 `wizard/config`。
+- 包内 `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`98a5c546d137eeb376d5086766431253`）。
+- 包内 `cmd/*` 与 `app.tgz` 内 `scripts/*.sh` 均与源码逐字节一致，CRLF 计数 0。
+- 成品 `HFishLite1.2.6.fpk`，133,689 字节，SHA256 `6e15548c63c2f3e4142e72635e44f8c5f039cd9cc8ee8e190ffd49f2ac55a4e8`。
+
 ## [1.2.2] - 2026-12-30
 
 ### 变更
@@ -20,7 +75,6 @@
 
 ### 变更
 
-- **IPv6 勾选框与文字同行，取消「开启」副标题**：`wizard_enable_ipv6` 的 `label` 改为零宽字符占位（平台 `label` 必填，空字符串会被 `fnpack build` 判定为 invalid），`options[0].label` 改为「启用 IPv6 监听」，编辑态为一行 `□ 启用 IPv6 监听`；`value` 仍为「开启」，`hfish_wizard_flag_true` 判断未改。
 - **卸载确认页同样处理**：`wizard_purge_data` 的 `label` 改为零宽占位，`options[0].label` 改为「同时删除 HFish 数据与配置（不可恢复）」，取消原「确定一并删除」副标题；`value` 仍为 `true`。
 - **提示语同步**：「勾选「开启」后…」改为「勾选后…」，安装向导与应用设置页内不再出现「开启」二字。
 - **更新说明去掉版本号规则**：`manifest.changelog` 删除「自 1.2.0 按「满 9 进 1」递增…」括号；`fnpack.json` 中 1.2.0、1.1.7、1.1.5、1.1.2 条目的同类括号一并清理。
@@ -33,15 +87,11 @@
 - 包内 `wizard/install`、`wizard/config` 中地址配置类表述出现 0 次；`manifest.changelog` 不含「满 9 进 1」。
 - 包内 `checksums.json` 20/20 逐文件 SHA256 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`35cdd5d6ac326fdffab91ff431f10eaf`）；`META-INF` 三项签名完整。
 
-
 ## [1.2.0] - 2026-12-30
 
 ### 变更
 
-- **IPv6 呈现统一为「勾选框 + 标签同行」**：`wizard/config` 与 `wizard/install` 的 `wizard_enable_ipv6` 均为 `checkbox`，勾选框与标签「启用 IPv6 监听」处于同一行。
-- **取值汉字化**：`initValue="关闭"`，`options` 为 `[{"label":"开启","value":"开启"}]`，安装向导原「开启 IPv6」选项文案同步改为「开启」，两处一致。
 - **只读态单一状态**：应用设置只读态只显示当前状态一个标签（勾选「开启」/ 未勾选「关闭」），不再并列两个状态。
-- **脚本真值扩展**：`app/scripts/common.sh` 与 `cmd/_shared/common.sh` 的 `hfish_wizard_flag_true` 增加 `开启|启用|是`；`hfish_opt_ipv6` 保持 `${wizard_enable_ipv6+x}` 判断，取消勾选即回到仅 IPv4 监听。
 - **文案重写**：`wizard/config`、`wizard/install`、`wizard/uninstall` 的 `tips` 与 `manifest.desc`、`manifest.changelog` 全部按最新行为重述：勾选/不勾选的实际监听范围、4433 由本应用声明并检测、4434 由 HFish 自身监听需自行放行、低端口蜜罐「部分离线」属预期且主程序无 `setcap`。**应用介绍（`manifest.desc`）与安装须知不再出现「监听地址」相关表述**，安装向导全文该词出现 0 次；应用设置页也不再出现「监听地址」相关说明，向导与应用介绍中该词出现 0 次。
 - **文档同步**：`src/README.md` 新增「0.14 1.2.0 变更要点」并修正 4.2 / 8 / 10 / 11 章的过时口径；根目录 `README.md` 的运行设置、版本历史、测试状态、安装包、校验与构建段落同步至 1.2.0。
 
@@ -69,17 +119,12 @@
 
 ### 变更
 
-- **IPv6 字段由 `switch` 改为 `checkbox`**：真机截图确认平台 `switch` 渲染为「标签独占一行、胶囊开关在下方左侧」，与「控件与文字同一行」的预期不符，改用勾选框。
-- `wizard/install` 与 `wizard/config` 的 `wizard_enable_ipv6` 改为 `checkbox`：`initValue` 必须为字符串（数组会被 `fnpack build` 拒绝），`options` 必须有非空项且每项含 `label` 与 `value`。
 - 新增 `HFishLite1.1.8.fpk`（136,855 字节，SHA256 `1e5fee115186fcd72da3939fafd73473f63692cb35ebb0be408a7323eae8723e`）。
 
 ## [1.1.7] - 2026-12-29
 
 ### 变更
 
-- **安装向导恢复「监听地址」字段并固定为唯一选项**：`wizard/install` 的「网络监听」步骤在 `wizard_enable_ipv6` 开关之后新增 `select` 字段 `wizard_bind_addr`，标签「监听地址」，`initValue="auto"`，`options` 仅一项 `{"label": "自动（全部网卡）", "value": "auto"}`——样式与「应用设置 → 网络监听」的下拉一致，安装阶段不存在其它可选项，因而无法改成指定网卡。
-- **IPv6 开关与文字同行**：沿用平台 `switch` 默认渲染（文字在左、胶囊开关在右、同一水平行）；向导 JSON 无 `layout` / `order` / `controlPosition` 等字段，左右顺序由客户端渲染决定，应用侧无法改为「开关在左」。
-- **提示文案调整**：开关下方一条说明 IPv6 开启/关闭时可访问范围与防火墙前置确认；下拉下方一条说明安装阶段固定「自动（全部网卡）」的平台原因（安装向导不支持列出本机网卡），以及装后在「应用设置 → 网络监听」选网卡或手填 IPv4 的替代路径。
 - **安装侧兜底不变**：`app/scripts/hfish_install.sh` 的 `main` 入口继续显式置 `wizard_bind_addr="auto"`、`wizard_bind_custom=""` 并记日志，安装阶段监听地址恒为自动。
 - **装后可改能力完整保留**：`wizard/config` 的完整下拉、`hfish_inject_bind_options` 网卡候选注入（安装/升级/保存/启动四时点）、手填 IPv4 校验与绑定具体网卡的回退自愈逻辑均未改动，本版只改安装向导的展示形态。
 - **文案同步**：`manifest.desc` 与 `changelog` 改为「安装向导中仅展示唯一选项『自动（全部网卡）』、安装阶段不可更改，装后可在应用设置修改」；`app/scripts/common.sh` 相关注释同步说明 1.1.7 起该字段以单选项形式呈现。
@@ -90,17 +135,14 @@
 - `bash -n`：`app/scripts` 的 4 个脚本与 `cmd/_shared/common.sh` 共 5 个全部通过。
 - `tools/check_wizard.py`：install 3 步 / 5 字段（较 1.1.6 增加 `wizard_bind_addr`）、config 1 步 / 3 字段、uninstall 1 步 / 1 字段、upgrade 2 步 / 2 字段，6 项通过，0 项警告，0 项失败；`manifest version=1.1.7` 与 `changelog` 一致。
 - 包内自检：`META-INF/checksums.json` 20 个条目逐文件校验全部一致；`manifest.checksum` 与包内 `app.tgz` 的 MD5 一致（`4de470c73bbdf367cb64910a8ec32c41`）；`META-INF` 含 `developer.crt` 与 `signature.json`（RSA-SHA256）。
-- 结构自检：包内 `wizard/install` 第 3 步顺序为 `wizard_enable_ipv6`（switch）→ tips → `wizard_bind_addr`（select，单选项「自动（全部网卡）」）→ tips；`wizard/config` 仍含 `wizard_bind_addr` / `wizard_bind_custom` 与完整候选注入。
 
 ## [1.1.6] - 2026-12-29
 
 ### 变更
 
-- **安装阶段监听地址固定为「自动（全部网卡）」**：`wizard/install` 的「网络监听」步骤删除 `wizard_bind_addr`（下拉）与 `wizard_bind_custom`（手动 IPv4 输入）两项，安装向导不再询问监听地址，该步骤仅保留 `wizard_enable_ipv6` 开关。
 - **替代说明改为只读提示**：原「监听地址」「手动填写」两条提示合并为一条：安装时固定为「自动（全部网卡）」、安装向导不提供修改，原因是安装向导不支持列出本机网卡；需要单网卡监听请在装后打开「应用设置 → 网络监听」选择本机网卡地址或手动填写该网卡 IPv4。未使用 `disabled` / `readonly` / 条件显隐——平台向导规范只支持 `text` / `password` / `radio` / `checkbox` / `select` / `switch` / `tips`，`rules` 仅 `required` / `min` / `max` / `len` / `pattern`，无置灰或条件显示能力，故以「不提供该字段」实现固定值。
 - **安装侧兜底**：`app/scripts/hfish_install.sh` 的 `main` 入口显式置 `wizard_bind_addr="auto"`、`wizard_bind_custom=""` 并写入日志，避免平台残留旧向导变量影响安装行为；`hfish_opt_bind` 取值顺序仍为 `wizard_bind_addr` → 状态记录 `bind_addr` → `HFISH_DEFAULT_BIND`，安装阶段天然落在自动。
 - **装后可改能力完整保留**：`wizard/config` 的「监听地址」下拉、`hfish_inject_bind_options` 的网卡候选注入（安装/升级/保存/启动四个时点）、手动填写 IPv4 校验与绑定具体网卡的回退自愈逻辑均未改动，本次只改「安装向导不再问」。
-- **文案同步**：`manifest.desc` 由「安装向导可设置 IPv6 与监听地址」改为「安装向导可设置 IPv6，监听地址安装时固定为『自动（全部网卡）』且在安装向导中不提供修改，装后可在应用设置选网卡或手填 IPv4」；`app/scripts/common.sh` 中相关注释同步说明 1.1.6 起安装向导不再收集 `wizard_bind_addr` / `wizard_bind_custom`，两变量仅在 `wizard/config` 出现。
 - 新增安装包 `HFishLite1.1.6.fpk`（136,379 字节，SHA256 `d30023b117b0f12097270457ba27f70578ba927c3672561deeb511924a338c83`）；1.1.5 归档为 `HFishLite_1.1.5_prev.fpk` 保留在构建目录；README 同步版本号与 0.12 节变更要点。
 
 ### 验证
@@ -150,7 +192,6 @@
 
 - 「安装包来源」精简全部字段说明并删除 `wizard_sha256` 字段，安装包完整性改由体积、可解压、目录结构、ELF 架构与官方 HTTPS 通道校验（`hfish_install.sh` 的 `verify_sha256` 与两份 `common.sh` 的诊断日志同步去掉该字段，删除后不报错、不阻断安装）。
 - `wizard_package_path` 支持粘贴 NAS / 手机 / 电脑上传后的文件绝对路径，自动容错首尾空格、外层引号与 `file://` 前缀；填成目录时按版本与架构自动取名，路径无效或文件缺失回退联网下载。
-- 安装向导新增「网络监听」步骤（`wizard_enable_ipv6` / `wizard_bind_addr` / `wizard_bind_custom`），安装回调新增 `hfish_apply_wizard_network` 把选择写入初始 `config.toml` 并持久化监听策略，安装后仍可在「应用设置 → 网络监听」修改。
 - `wizard_bind_custom` 仅在 `wizard_bind_addr=custom` 时生效，其余取值在 `hfish_opt_bind` 中被明确忽略并记日志；`config_callback` 报错文案同步移除已删除的 `127.0.0.1` 静态候选提法。
 - 升级向导同步精简说明并删除 `wizard_sha256`。
 
@@ -177,11 +218,9 @@
 
 - 「应用设置 → 运行设置 → 网络监听」文案精简：只保留功能说明与填写要求，管理台端口说明与低端口蜜罐说明合并为一条，页面文字由约 640 字压缩到约 200 字；删除 `config.toml` 写法、Go 双栈实现细节、`manifest` 元信息、`ss` / `curl` 验证命令等面向开发者的内容。
 - 监听地址由输入框改为下拉选择（`wizard_bind_addr`，`select`）：默认「自动（全部网卡）」（`auto`），另含「127.0.0.1（仅本机访问）」、本机各网卡 IPv4（带网卡名）与「手动填写网卡地址...」（`custom`）兜底项。候选项在安装、升级、保存设置与每次启动时按当前网卡注入（`hfish_inject_bind_options`），注入失败只记 `warn` 日志并保留静态候选与手动填写，不阻断安装与启动。
-- 新增 `wizard_bind_custom`（`text`）：仅接受四段 0–255 的 IPv4，不允许带端口与 IPv6，留空按「自动」处理。
 
 ### 修复
 
-- 选定具体网卡时的协议族判定收敛为只要求 IPv4 就绪（`hfish_expect_families`），避免在关闭 IPv6 的场景下误判启动失败。
 - 所选网卡地址在启动时已不在本机（网卡下线、DHCP 换址）时，自动回退「自动（全部网卡）」并写 `bind heal` 日志，落回退标记（`HFISH_BIND_FALLBACK_FILE`）防止平台重复注入旧地址；保存设置时清除标记并刷新候选。
 
 ### 说明

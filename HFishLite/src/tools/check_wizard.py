@@ -51,7 +51,10 @@ def warn(msg):
 def check_wizard(name):
     path = os.path.join(ROOT, "wizard", name)
     if not os.path.isfile(path):
-        warn("wizard/%s 不存在，跳过" % name)
+        if name == "config":
+            ok("wizard/config 未提供：应用设置不展示「运行设置」页（按设计移除）")
+        else:
+            warn("wizard/%s 不存在，跳过" % name)
         return
 
     with open(path, "r", encoding="utf-8") as fh:
