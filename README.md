@@ -45,16 +45,7 @@
     ├── README.md                     # 应用详情：说明 / 版本历史 / 构建 / 校验
     ├── zjhsql-1.2.7-all.fpk          # 当前版本（开发者证书签名包）
     ├── icon.png
-    ├── previews/                     # 预览图：750 × 1624 px（手机竖屏），PNG，单张 < 5 MB
-    │   ├── preview_1_page.png            # 首页生成选项（750×1624）
-    │   ├── preview_2_dropdown.png        # 自定义下拉候选面板（750×1624）
-    │   ├── preview_3_generate.png        # 生成结果输出（750×1624）
-    │   ├── preview_4_biz.png             # 企业类三号（统一社会信用代码 / 注册号 / 组织机构代码）（750×1624）
-    │   ├── preview_5_phone_bank.png      # 手机号码与银行卡号（750×1624）
-    │   ├── preview_6_photo.png           # 居民身份证件照生成（750×1624）
-    │   ├── preview_7_update.png          # 数据来源与联网更新（750×1624）
-    │   ├── preview_8_about.png           # 关于弹窗（750×1624）
-    │   └── preview_9_checkupdate.png     # 检查更新弹窗（750×1624）
+    ├── previews/                     # 预览图：750 × 1624 px（手机竖屏），PNG，单张 < 5 M
     ├── history/                      # 历史版本归档（版本明细见 zjhsql/README.md）
     └── src/                          # 打包源码（飞牛 FPK 工程，见 src/README.md）
         ├── manifest
@@ -73,16 +64,8 @@
     ├── README.md                  # 应用说明、运行设置字段与选项、版本历史、测试状态与校验
     ├── CHANGELOG.md               # 应用级变更记录
     ├── HFishLite1.1.7.fpk         # 当前版本安装包（136,319 B，随仓库发布，同时作为 Release HFishLite-v1.1.7 资产）
-    ├── HFishLite1.1.6.fpk         # 历史版本安装包（136,379 B）
-    ├── HFishLite1.1.5.fpk         # 历史版本安装包（135,925 B，同时作为 Release v1.1.5 资产）
-    ├── HFishLite1.1.2.fpk         # 历史版本安装包（134,132 B，同时作为 Release v1.1.2 资产）
-    ├── HFishLite1.1.0.fpk         # 历史版本安装包（133,327 B，同时作为 Release v1.1.0 资产）
-    ├── HFishLite1.0.9.fpk         # 历史版本安装包（137,538 B，同时作为 Release v1.0.9 资产）
     ├── icon.png                   # 应用图标（256 × 256 PNG）
     ├── previews/                  # 预览图：PNG，单张 < 5 MB
-    │   ├── preview_1_network.png  # 安装向导「网络监听」页面（2880×1824）
-    │   ├── preview_2_uninstall.png # 「卸载确认」页面（2880×1824）
-    │   └── preview_3_settings.png # 应用设置「网络监听」页面（2880×1824）
     └── src/                       # 打包源码（飞牛 FPK 工程，见 src/README.md）
         ├── manifest
         ├── cmd/  config/  wizard/
