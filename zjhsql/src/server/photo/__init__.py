@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """身份证照片（证件照）生成子包 · fnOS Web 版
 
-移植自 https://github.com/w5456448820/id-number-generator 的 idphoto 子包，
+移植自 https://github.com/545648820/id-number-generator 的 idphoto 子包，
 坐标、字号、字体与上游完全一致，仅做两处 Web 化改造：
 
 1. 资源改为随包压缩版：模板 empty.png → empty.webp（体积从 6.3MB 降到 0.97MB），

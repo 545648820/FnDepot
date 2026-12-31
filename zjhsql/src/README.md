@@ -1,7 +1,7 @@
 # zjhsql 飞牛 fnOS 应用源码（FPK）
 
 本目录是「证件号生成器」（appname `zjhsql`）飞牛 fnOS 第三方应用 **FPK 安装包的构建源码**，
-对应的发布包位于上级目录：当前版本 [`../zjhsql-1.2.7-all.fpk`](../zjhsql-1.2.7-all.fpk)，
+对应的发布包位于上级目录：当前版本 [`../zjhsql-1.2.8-all.fpk`](../zjhsql-1.2.8-all.fpk)，
 历史版本在 [`../history/`](../history/)。
 
 > 1.1.7 起正式发布包改用飞牛官方 `fnpack` 1.3.4 按标准源码布局组装并做开发者证书签名（包内多出 `META-INF/`）；
@@ -23,8 +23,10 @@
 > 1.2.1–1.2.6 在本目录源码上依次改动：`server/server.py`（会话 Cookie 与写令牌双提交、`_guard_write()` 逐层鉴权、飞牛统一网关 `X-Trim-*` 身份解析、前缀剥离与缺尾斜杠 `301`、隐藏资源拦截、只读接口令牌桶限流）、`server/idgen.py`（`RELEASE_*` 比对 FnDepot Releases、兜底版本号随包递增）、`server/datasync.py`（`check_release()`）、`www/index.html`（身份权限条、连点冷却、窄屏单列布局）、`ui/config`（`gatewayPrefix` / `gatewaySocket`）、`cmd/main`（监听 `${TRIM_APPDEST}/app.sock`）与 `manifest`（`version`、`desc`、`os_min_version = 1.1.3100`）。各版细节见 [`../CHANGELOG.md`](../CHANGELOG.md) 与 [`../README.md`](../README.md) 的版本历史。
 >
 > 1.2.7 只改 `server/idgen.py` 的 `_PKG_VERSION_FALLBACK`（`1.2.6` → `1.2.7`）与全部说明文字，`app.tgz` 内其余运行文件与 1.2.6 逐字节一致，功能、接口与界面零变更。
+>
+> 1.2.8 只做账号更名同步：仓库 GitHub 账号由 `w5456448820` 改为 `545648820`，本目录的 `manifest`（`maintainer` / `distributor` / `maintainer_url` / `distributor_url` / `checksum` / `version`）、`server/idgen.py`（仓库页、Releases API、raw 地址、`_PKG_VERSION_FALLBACK`）、`server/datasync.py`、`server/photo/__init__.py`、`www/index.html`（页脚与关于弹窗链接）随之更新；功能、接口与界面零变更。
 
-源码抽取自桌面版 [id-number-generator](https://github.com/w5456448820/id-number-generator) V3.2.5：
+源码抽取自桌面版 [id-number-generator](https://github.com/545648820/id-number-generator) V3.2.5：
 桌面 Tkinter 界面由单页 Web 界面（`www/index.html`）替代，服务端由 Python 标准库 HTTP 服务
 （`server/server.py`）承载，证件照功能用包内 Pillow 实现，均为离线可用。
 
@@ -133,6 +135,8 @@ python build/build_fpk.py -o ../dist            # 指定输出目录（默认 <s
 签名包 size `21114150`、SHA256 `bc76be602d252c21f13339fd4c3ddcc79a066cbda0f1b88c30185c73879efabf`，发布包哈希见 `fnpack.json` 与 [`../README.md`](../README.md) 的安装包校验表。
 
 1.2.7 仅改 `server/idgen.py` 的兜底版本常量与说明文字，`app.tgz` 内其余 327 个运行文件与 1.2.6 一致；签名包 size `21132414`、SHA256 `70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6`，发布包哈希见 `fnpack.json` 与 [`../README.md`](../README.md) 的安装包校验表。
+
+1.2.8 仅替换仓库账号相关字符串（`w5456448820` → `545648820`）与兜底版本常量，`app.tgz` 内 328 个文件中 4 个与 1.2.7 不同（`server/datasync.py`、`server/idgen.py`、`server/photo/__init__.py`、`www/index.html`）；签名包 size `21131794`、SHA256 `da40602e3807d4d239a6074369962817e273abdb0a6a6998984a6912a667bc17`，`app.tgz` 345 项，发布包哈希见 `fnpack.json` 与 [`../README.md`](../README.md) 的安装包校验表。
 
 ## 架构说明
 

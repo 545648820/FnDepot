@@ -2,7 +2,101 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 SemVer。
 
-本仓库含多个应用，版本条目标题形如 `[<应用标识> <版本>]`；`[1.2.6]` 及更早的条目均属应用 `zjhsql`。
+本仓库含多个应用，版本条目标题形如 `[<应用标识> <版本>]`；未带应用标识的条目（如 `[1.2.7]`、`[1.2.6]` 等）均属应用 `zjhsql`。`[Unreleased]` 记录仓库级变更（如构建源码入库），不对应单个应用版本。
+
+## [Unreleased] - 待发布
+
+> 仓库级变更（`zjhsql` 构建源码入库等），不对应单个应用版本，待随下一版本归并。
+
+### 新增
+
+- 收录 `zjhsql` 的飞牛 FPK 构建源码：`zjhsql/src/` 含 `manifest`、`cmd`、`config`、`wizard`、`ui`、`www`、`server`（服务端与证件照实现、内置数据、字体素材）与 `build/`（`build_fpk.py` 打包脚本、`check_elf_deps.py` vendor 依赖自检）。
+- 源码可复现发布包：用该源码 + 已入库 `vendor` 打包，产物哈希与 `fnpack.json` 登记值一致（1.1.5：11952646 Bytes / SHA256 `70a78c28…a500f8`；1.1.6：20504339 Bytes / SHA256 `88af07dc…cf0e5`）。
+- `server/vendor`（Pillow 13.0.0 预编译扩展，cp311 / cp312，x86_64 + aarch64 双架构共 304 个文件、约 59.8 MB）随源码入库，克隆即可打包，无需本地生成；来源 wheel 与规模记录在 `zjhsql/src/VENDOR.md`，`zjhsql/src/README.md` 保留重新生成步骤。打包前仍强制做 ELF `DT_NEEDED` 自检，缺库中止。
+
+## [1.2.8] - 2026-12-31
+- 账号更名同步：仓库 GitHub 账号由 `w5456448820` 更名为 `545648820`，`manifest`（`maintainer` / `distributor` / `maintainer_url` / `distributor_url`）、`server/idgen.py`（仓库页、Releases API、raw 地址）、`server/datasync.py`、`server/photo/__init__.py`、`www/index.html`（页脚与关于弹窗链接）内的地址统一替换为新账号；`manifest.version` 与 `_PKG_VERSION_FALLBACK` 递增为 `1.2.8`，`manifest.checksum` 回填为本版 `app.tgz` MD5（`17138208fb705a22494bf4948c59e084`）。
+- 打包方式不变：按官方 `fnpack` 1.3.4 标准布局（`manifest` / `ICON*` / `cmd` / `config` / `wizard` 在包根，运行文件归入 `app/`，`app.tgz` 内为 `config` / `server` / `ui` / `www`）以开发者证书签名；`build/build_fpk.py` 仍只产出未签名包。
+- 验证：包体 `21131794` 字节、SHA256 `da40602e3807d4d239a6074369962817e273abdb0a6a6998984a6912a667bc17`；`manifest.checksum` 与 `app.tgz` MD5 一致（`17138208fb705a22494bf4948c59e084`）；`META-INF` 的 `checksums.json` / `developer.crt` / `signature.json` 齐全，16 项逐文件 SHA256 全部一致，`RSA-SHA256` 签名长度 256 字节、`certificate_sha256` 与 `developer.crt` 指纹一致（`d7c214f2…08d9`）；`app.tgz` 345 项、`www` 仅 `index.html` 与 `icon-256.png`，无 `_probe.html`、无 `__pycache__`。
+- 变更范围：与 1.2.7 的 `app.tgz` 逐文件比对，328 个文件中 `server/datasync.py`、`server/idgen.py`、`server/photo/__init__.py`、`www/index.html` 4 个不同，差异仅为账号字符串与 `_PKG_VERSION_FALLBACK`，生成算法、校验位规则、接口、内置数据与界面零变更；1.2.7 安装包归档至 `history/`。未做 fnOS 实机验证。
+
+## [HFishLite 1.2.5] - 2026-12-31
+
+### 变更
+
+- 按审核意见收敛：`manifest` 的 `version` 递增为 `1.2.5`；HFish 版本号 `3.3.6` 与官方下载地址前缀 `https://hfish.cn-bj.ufileos.com` 改为内置固定，安装 / 升级向导只读展示、不可修改，主源失败回退 `hfish.cn-sh2.ufileos.com` 与 COS 备用源。
+- 删除本地安装包路径与离线包通道，安装包只从内置官方源联网获取，失败原因写入 `/var/apps/HFishLite/var/install-debug.log` 并回退 `wget` 与备用源。
+- 删除安装向导「网络监听」步骤与 IPv6 勾选框（`wizard_enable_ipv6` / `wizard_bind_addr` / `wizard_bind_custom` 与 `wizard/config` 一并移除），应用不再接管监听地址与 IPv6 绑定，职责收敛为安装、卸载、桌面图标与通过图标跳转管理台。
+- `os_min_version` 由占位值 `0.0.1` 改为 `1.2.1202`；启动就绪判定、启动失败原因、配置回调与安装回调提示统一为「应用不接管监听」。
+- 新增安装包 `HFishLite/HFishLite1.2.5.fpk`（133,067 字节，SHA256 `421b5f6c30474aa5b408404e38b5567f80a4fc658716b0b349399e1402744b75`）；`fnpack.json` 新增 `1.2.5`；根 `README.md` 应用总表与目录树更新为 1.2.5；`HFishLite/README.md`、`HFishLite/CHANGELOG.md`、`HFishLite/src/README.md` 同步；`HFishLite/src/manifest` 的 `checksum` 回填为包内实际值 `0180c248b650c89db0a0f14cc1c37453`。
+- `preview_urls` 移除 `preview_1_network.png`、`preview_3_settings.png`（截图为旧界面，含已删除的「启用 IPv6 监听」「监听地址」字段），当前只上架 `preview_2_uninstall.png`。
+
+### 验证
+
+- `python tools/check_wizard.py`：6 项通过、0 警告、0 失败（`install` 2 步 / 0 字段、`wizard/config` 未提供、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 0 字段、`manifest version=1.2.5` 与 `changelog` 一致、`desktop_uidir=ui` 存在）。
+- 14 个 shell 脚本 `bash -n` 全部通过；`META-INF/checksums.json` 19/19 一致；`manifest.checksum` = 包内 `app.tgz` MD5（`0180c248b650c89db0a0f14cc1c37453`）；`META-INF` 3 项 `RSA-SHA256` 签名完整。
+- 真机验证未执行（1.2.5 尚未在真机安装）。
+
+## [HFishLite 1.2.4] - 2026-12-30
+
+### 变更
+
+- 移除应用设置「运行设置」页（`wizard/config` 不随包发布），应用设置不再提供 IPv6 开关等配置项，`manifest.desc` 与 `changelog` 同步改写。
+- 安装向导「网络监听」恢复 IPv6 勾选框（1.2.3 曾移除）：默认不勾选、仅监听 IPv4，勾选后 IPv4 与 IPv6 同时监听；安装后如需调整只能重装并重新选择。
+- 监听地址固定「自动（全部网卡）」（`web_addr` 留空、`api_addr` 恒 `:4434`），端口与其余脚本逻辑未改动。
+- 新增安装包 `HFishLite/HFishLite1.2.4.fpk`（136,388 字节，SHA256 `b2b060e4e1458f401ba5389e64fedcdb903ca67babf98cc9a5a29fadb391748a`）；`fnpack.json` 新增 `1.2.4`。
+
+### 验证
+
+- 14 个 shell 脚本 `bash -n` 全部通过；3 个向导 JSON 可解析（`install` 3 步 / `upgrade` 2 步 / `uninstall` 1 步）。
+- `META-INF/checksums.json` 19/19 一致；`manifest.checksum` = 包内 `app.tgz` MD5（`ef19d2436177d3f0b54bfec02eb470d8`）；签名完整。
+
+## [HFishLite 1.2.3] - 2026-12-30
+
+### 变更
+
+- 移除应用设置「运行设置」页，`wizard/config` 从包内删除，应用内不再提供任何配置项。
+- 安装向导「网络监听」移除 IPv6 开关，安装后默认同时监听 IPv4 与 IPv6（双栈）；如需限制 IPv6 请在内核或防火墙层处理。
+- 监听地址固定「自动（全部网卡）」，端口与其余脚本逻辑未改动。
+- 新增安装包 `HFishLite/HFishLite1.2.3.fpk`（136,218 字节，SHA256 `f2f94cd8f03f017a26532d05bc3a7dd82ada130c2f9d49e268a17d73275882b0`）；该包此前既未登记 `fnpack.json`、也未记入本文件，本次补齐。
+
+### 验证
+
+- `META-INF/checksums.json` 19 条一致；`manifest.checksum` = 包内 `app.tgz` MD5（`68dc9eac7a904fc62fc92501167634ed`）；包内共 27 个条目，较 1.2.2 少 `wizard/config`。
+
+## [HFishLite 1.2.2] - 2026-12-30
+
+### 变更
+
+- 仅递增版本号并重新构建（与 1.2.1 逐字节相同）；新增 `.gitattributes`（`* text=auto eol=lf`），23 个文本文件由 CRLF 转为 LF，解决 `bad interpreter` 环境下的脚本换行问题。
+- 新增安装包 `HFishLite1.2.2.fpk`（136,418 字节，SHA256 `ea8e52d68886eea17993ef6f183314bad97449c055f5b33a0900dbcd3fd0c25d`）。
+
+### 验证
+
+- `tools/check_wizard.py` 6 项通过、0 警告 0 失败；`checksums.json` 20/20 一致；`manifest.checksum` = 包内 `app.tgz` MD5（`35689e3f9f3432a5b4cf170147452486`）；`META-INF` 三项签名完整。
+- 与 1.2.1 逐文件比对，仅 `manifest`、`app.tgz`、`checksums.json`、`signature.json` 变化。
+
+## [HFishLite 1.2.1] - 2026-12-30
+
+### 变更
+
+- 卸载确认页更新：`wizard_purge_data` 的 `label` 改为零宽占位，`options[0].label` 改为「同时删除 HFish 数据与配置（不可恢复）」，取消副标题。
+- 更新说明去掉版本号规则括号说明；新增安装包 `HFishLite1.2.1.fpk`（136,740 字节，SHA256 `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6`）。
+
+### 验证
+
+- `tools/check_wizard.py` 6 项通过、0 警告 0 失败；`checksums.json` 20/20 一致；`manifest.checksum` = 包内 `app.tgz` MD5（`35cdd5d6ac326fdffab91ff431f10eaf`）；`META-INF` 三项签名完整。
+
+## [HFishLite 1.2.0] - 2026-12-30
+
+### 变更
+
+- 只读态：应用设置仅显示「当前状态」一个标签；`wizard/config`、`wizard/install`、`wizard/uninstall` 的 `tips` 与 `manifest.desc`、`manifest.changelog` 重述监听范围、4433 由本应用声明、低端口蜜罐「部分离线」属预期且主程序无 `setcap`。
+- 应用介绍不再出现「监听地址」相关表述；`HFishLite/src/README.md` 新增「0.14 1.2.0 变更要点」，根 `README.md` 同步。
+
+### 验证
+
+- 详见 `HFishLite/CHANGELOG.md` 的 1.2.0 条目（`tools/check_wizard.py` 6 项通过、包内 checksums 20/20 一致、`META-INF` 签名完整）。
 
 ## [1.2.7] - 2026-12-30
 
@@ -22,6 +116,32 @@
 - 鉴权专项 41 项全通过（`temp/test_auth_127b.py`）：未登录不返回写令牌、不下发会话 Cookie，`/api/session` 返回 `mode=anonymous`；本机口令登录默认关闭、`POST /api/auth/login` 返回 `403` 并提示以飞牛账号登录；TCP 直连伪造 `X-Trim-*` 头仍 `401`；数据更新与恢复在未登录时 `401`、普通账号 `403`、网关管理员放行且 2 秒内二次写 `429`；`/api/health` 返回 `pkg_version=1.2.7`。
 - 网关专项 35 项全通过（`temp/test_gateway_127b.py`）：`ui/config` 的 `gatewayPrefix` / `gatewaySocket` / `url` / `allUsers` 与 `manifest` 版本一致，`/app/zjhsql` 前缀下 `/api/health`、`/api/session` 与静态资源正常，缺尾斜杠 `301` 保留查询串、相似前缀 `404`、目录穿越 `404`，页面注入 `window.ZJS_BASE="/app/zjhsql/"`，前端未写死绝对 API 路径；网关管理员跨域仍可写、普通用户 `403`、直连伪造身份被拒。
 - 环境说明：本轮回归在无 Pillow 的 Python 运行时下执行，证件照接口用例按脚本既有逻辑跳过（`photosvc` 不可用），该能力在 1.2.6 实机与专项中已验证，本版未改动相关代码。
+
+## [HFishLite 1.1.7] - 2026-12-29
+
+### 变更
+
+- 安装向导「网络监听」恢复「监听地址」字段（下拉），候选项仅「自动（全部网卡）」一项、初始值 `auto`，安装阶段不存在其它可选值；IPv6 开关与说明文字同行，提示文案重构。
+- `manifest.desc` 与 `changelog` 改为「安装向导中仅展示唯一选项『自动（全部网卡）』、安装阶段不可更改，装后可在应用设置修改」；`app/scripts/common.sh` 注释同步说明。
+- 新增安装包 `HFishLite1.1.7.fpk`（136,319 字节，SHA256 `f4b373daf8484b8e8bf672a5a3263e77b458d11bdc77584366dfcd3ba58d3451`）；1.1.6 包保留为 `HFishLite1.1.6.fpk`。
+
+### 验证
+
+- `bash -n`：`app/scripts` 4 个脚本与 `cmd/_shared/common.sh` 共 5 个全部通过。
+- `tools/check_wizard.py` 6 项通过（`install` 3 步 / 5 字段、`config` 1 步 / 3 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段）；`checksums.json` 20/20 一致；`manifest.checksum` = 包内 `app.tgz` MD5（`4de470c73bbdf367cb64910a8ec32c41`）。
+
+## [HFishLite 1.1.6] - 2026-12-29
+
+### 变更
+
+- 「监听地址」「手动填写」两条提示合并为一条：安装时固定「自动（全部网卡）」、安装向导不提供修改（平台向导不支持列出本机网卡）；需要单网卡监听请在装后打开「应用设置 → 网络监听」选择网卡地址或手填 IPv4。
+- `app/scripts/hfish_install.sh` 入口显式置 `wizard_bind_addr="auto"`、`wizard_bind_custom=""` 并记日志；装后可改能力（`wizard/config` 下拉、四时点网卡候选注入、IPv4 校验与绑定回退自愈）未改动。
+- 新增安装包 `HFishLite1.1.6.fpk`（136,379 字节，SHA256 `d30023b117b0f12097270457ba27f70578ba927c3672561deeb511924a338c83`）；该包此前未登记 `fnpack.json`，本次补齐。
+
+### 验证
+
+- `tools/check_wizard.py` 6 项通过（`install` 3 步 / 4 字段、`config` 1 步 / 3 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段）；`checksums.json` 20/20 一致；`manifest.checksum` = 包内 `app.tgz` MD5（`89a9ea840ca5c5a717623f444b4c5038`）。
+- 结构自检：包内 `wizard/install` 已无 `wizard_bind` 字段，`wizard/config` 仍含 `wizard_bind_addr` / `wizard_bind_custom`。
 
 ## [HFishLite 1.1.5] - 2026-12-29
 
@@ -107,7 +227,7 @@
 - 应用 `HFish`（HFish 蜜罐）首次发布：把微步在线 HFish 威胁情报蜜罐集群管理系统 3.3.6 打包为飞牛 fnOS 应用，双架构合一包——`x86_64` 与 `ARM64` 均为 HFish 3.3.6 官方原版程序，安装时按 `uname -m` 自动部署对应架构。
 - Web 管理台走 HTTPS 4433，节点通信使用 4434；桌面入口与浏览器访问均为 HTTPS 4433 直连。
 - 以 `root` 运行以满足蜜罐监听 1024 以下端口的需要；运行数据保存在 `/var/apps/HFish/var/hfish` 并软链接到 `/usr/share/hfish`，卸载仅移除软链接，不删除 NAS 其他数据。
-- `fnpack.json` 新增 `apps.HFish` 条目（`platform` 为 `all`、`categories` 为 `系统工具`、`run_as` 为 `root`、`service_port` 为 `4433`），版本 `1.0.0` 登记 `packages.all`，`download_url` 指向 GitHub Release 资产 `https://github.com/w5456448820/FnDepot/releases/download/v1.0.0/HFish_1.0.0.fpk`；仓库新增 `HFish/README.md` 与 `HFish/icon.png`。
+- `fnpack.json` 新增 `apps.HFish` 条目（`platform` 为 `all`、`categories` 为 `系统工具`、`run_as` 为 `root`、`service_port` 为 `4433`），版本 `1.0.0` 登记 `packages.all`，`download_url` 指向 GitHub Release 资产 `https://github.com/545648820/FnDepot/releases/download/v1.0.0/HFish_1.0.0.fpk`；仓库新增 `HFish/README.md` 与 `HFish/icon.png`。
 - README 应用总表新增 HFish 一行；「安装包存放位置」补充大体积例外——单个 FPK 超过 GitHub 100 MB 单文件限制时以 Release 资产发布、`download_url` 用绝对地址、仓库内只留元数据与图标。
 
 ### 不接入飞牛统一网关
@@ -241,7 +361,7 @@
 ### 变更
 
 - 撤销 1.1.9 的界面删减，恢复 1.1.8 的界面结构：页头「数据更新」按钮（`#btnData`）、页脚「检查更新」链接（`#lnkUpd`），以及 `renderSources` / `srcFootActions` / `syncData` / `resetData` / `reloadMeta` / `openSrcDlg` / `plainNotes` / `checkUpdate` 整段脚本与事件绑定，均从 1.1.8 提交 `a4752ab` 的 `zjhsql/src/www/index.html` 还原；`www/index.html` 由 49134 字节回到 58326 字节。1.1.9 的问题反馈地址修复（`FEEDBACK_URL = REPO_URL + "/issues/new"`、`/api/meta` 下发 `feedback_url`）保留不动。
-- 检查更新改按应用源仓库发布包版本比对：`server/idgen.py` 增加 `RELEASE_PAGE = REPO_URL + "/releases/latest"`、`RELEASE_API = "https://api.github.com/repos/w5456448820/FnDepot/releases?per_page=30"` 与 `RELEASE_TAG_RE`（识别 `v1.1.9` / `1.1.9` / `zjhsql-v1.1.9` 形式，跳过其它应用 tag）；`server/datasync.py` 的 `check_release()` 遍历 FnDepot Releases、跳过 draft 与非本应用 tag，取版本号最大的 Release，返回 `tag` / `version` / `current` / `kernel` / `pkg_version` / `is_newer` / `page` / `repo`；前端弹窗显示「当前版本 V1.2.0（算法内核 3.2.5）」并注明升级走应用中心的 FPK 应用包，本页只比对包版本。
+- 检查更新改按应用源仓库发布包版本比对：`server/idgen.py` 增加 `RELEASE_PAGE = REPO_URL + "/releases/latest"`、`RELEASE_API = "https://api.github.com/repos/545648820/FnDepot/releases?per_page=30"` 与 `RELEASE_TAG_RE`（识别 `v1.1.9` / `1.1.9` / `zjhsql-v1.1.9` 形式，跳过其它应用 tag）；`server/datasync.py` 的 `check_release()` 遍历 FnDepot Releases、跳过 draft 与非本应用 tag，取版本号最大的 Release，返回 `tag` / `version` / `current` / `kernel` / `pkg_version` / `is_newer` / `page` / `repo`；前端弹窗显示「当前版本 V1.2.0（算法内核 3.2.5）」并注明升级走应用中心的 FPK 应用包，本页只比对包版本。
 - 数据更新与检查更新按钮连点稳定性修复：新增 `srcDlgAlive()` 守卫（仅弹层 `#dlg` 含 `dlg-src` 且遮罩打开时才刷新来源正文）；`syncData()` / `resetData()` 入口增加 `if (btn.disabled) return;`，请求结束后恢复按钮可用与原文案；`checkUpdate()` 增加 `_updChecking` 标志，检查中重复点击只提示不重复发请求。
 - `manifest` 的 `version` 递增为 `1.2.0`，`server/idgen.py` 的 `_PKG_VERSION_FALLBACK` 同步为 `1.2.0`；生成算法、校验位规则、接口字段、内置数据与 `vendor` Pillow 副本（304 个文件、x86_64 + aarch64 双架构）均无变更，1.1.9 可覆盖升级。
 - 1.1.9 安装包归档至 `zjhsql/history/zjhsql-1.1.9-all.fpk`，`fnpack.json` 中 1.1.9 的 `download_url` 同步改指 history 路径。
@@ -252,7 +372,7 @@
 - 构建：干净构建目录按官方标准布局组装（`manifest`、`ICON.PNG`、`ICON_256.PNG` 与 `cmd` / `config` / `wizard` 在包根，`server` / `ui` / `www` 归入 `app/`，排除 `__pycache__` 与 `*.pyc`），官方 `fnpack` 1.3.4 执行 `fnpack build` 输出 `Packing successfully.`，并以本机开发者证书签名（CN `fnOS Development: dev_aecd7fd6fb`）。
 - 签名包：size `21114150` Bytes、SHA256 `bc76be602d252c21f13339fd4c3ddcc79a066cbda0f1b88c30185c73879efabf`；外层 23 个条目，与 1.1.9 结构一致；`META-INF/checksums.json` 逐文件 SHA256 复核 16 项全部匹配；`manifest` 的 `checksum` `dfeaacb3988a3b7609c935335bd6fd5d` 与包内 `app.tgz` MD5 一致；`signature.json` 为 `version=1` / `algorithm=RSA-SHA256`，`certificate_sha256` `d7c214f2e6e0b5ce3a2f1973534ed347388291f7ce2fdda01002dd424ec108d9` 与包内 `developer.crt` 的 DER 指纹、本机开发者证书一致；私钥未入包。
 - 包内文件：`app.tgz` size `21208993`、343 个条目（`vendor` 311 个），无 `.pyc` / `__pycache__`；`www/index.html` 58326 字节，含 `btnData` / `lnkUpd` / `renderSources` / `checkUpdate` / `srcDlgAlive` / `_updChecking`；`server/idgen.py` 含 `_PKG_VERSION_FALLBACK = "1.2.0"` 与 FnDepot `RELEASE_API`；`server/datasync.py` 含 `check_release`。
-- 本地运行验证：启动 `server/server.py` 后 `/api/meta` 返回 `pkg_version=1.2.0`、`version_tag=V3.2.5`、`repo_url` 与 `feedback_url` 均指向 FnDepot；首页 58326 字节，`btnData` / `lnkUpd` 等入口齐全；`/api/app/latest` 实测返回 `tag=v1.1.9`、`version=1.1.9`、`current=1.2.0`、`kernel=3.2.5`、`pkg_version=1.2.0`、`is_newer=false`、`page=https://github.com/w5456448820/FnDepot/releases/tag/v1.1.9`；服务正常退出、端口 23180 已释放。
+- 本地运行验证：启动 `server/server.py` 后 `/api/meta` 返回 `pkg_version=1.2.0`、`version_tag=V3.2.5`、`repo_url` 与 `feedback_url` 均指向 FnDepot；首页 58326 字节，`btnData` / `lnkUpd` 等入口齐全；`/api/app/latest` 实测返回 `tag=v1.1.9`、`version=1.1.9`、`current=1.2.0`、`kernel=3.2.5`、`pkg_version=1.2.0`、`is_newer=false`、`page=https://github.com/545648820/FnDepot/releases/tag/v1.1.9`；服务正常退出、端口 23180 已释放。
 - 实机安装验证：通过。用户在 fnOS 实机上安装本版签名包并实际使用，系统签名校验与界面、功能均正常。
 
 ## [1.1.9] - 2026-12-18
@@ -260,7 +380,7 @@
 ### 变更
 
 - 移除界面的联网数据更新入口（用户反馈要求）：删除页头「数据更新」按钮（`#btnData`）与页脚「检查更新」链接（`#lnkUpd`），以及配套的 `renderSources` / `srcFootActions` / `syncData` / `resetData` / `reloadMeta` / `openSrcDlg` / `plainNotes` / `checkUpdate` 整段脚本与两个按钮的事件绑定，`www/index.html` 由 54489 字节降至 49134 字节。界面不再提供数据联网更新与检查更新操作；后端 `/api/app/latest`、`/api/update/status` 路由与 `server/datasync.py` 未删除（接口仍可直连，属遗留待清理项）。
-- 问题反馈改指应用源仓库：`server/idgen.py` 的 `FEEDBACK_URL` 由上游 `id-number-generator` 改为 `REPO_URL + "/issues/new"`（即 `https://github.com/w5456448820/FnDepot/issues/new`），`meta_payload()` 增加返回 `feedback_url`；前端 `FEEDBACK_URL` 默认值与 `boot()` 取值同步（优先取 `META.feedback_url`，缺失时由 `META.repo_url` 派生），页脚「问题反馈」复制内容与展示一致。
+- 问题反馈改指应用源仓库：`server/idgen.py` 的 `FEEDBACK_URL` 由上游 `id-number-generator` 改为 `REPO_URL + "/issues/new"`（即 `https://github.com/545648820/FnDepot/issues/new`），`meta_payload()` 增加返回 `feedback_url`；前端 `FEEDBACK_URL` 默认值与 `boot()` 取值同步（优先取 `META.feedback_url`，缺失时由 `META.repo_url` 派生），页脚「问题反馈」复制内容与展示一致。
 - `manifest` 的 `version` 递增为 `1.1.9`，`server/idgen.py` 的 `_PKG_VERSION_FALLBACK` 同步为 `1.1.9`；生成算法、校验位规则、接口字段、内置数据与 `vendor` Pillow 副本（304 个文件、x86_64 + aarch64 双架构）均无变更，1.1.8 可覆盖升级。
 - 1.1.8 安装包归档至 `zjhsql/history/zjhsql-1.1.8-all.fpk`，`fnpack.json` 中 1.1.8 的 `download_url` 同步改指 history 路径。
 
@@ -279,7 +399,7 @@
 - 主界面版本号改为显示 FPK 包版本：页头（`#hdrVer`）与「关于」弹窗改用 `/api/meta` 的 `pkg_version`，显示 `V1.1.8`（静态占位由 `V3.2.5` 改为 `V-`）；检查更新弹窗的「当前版本」同步改为包版本，原算法版本改标为「算法内核」。
 - 服务端 `server/idgen.py` 的 `PKG_VERSION` 改为运行时读取同包 `manifest` 的 `version`（依次尝试 `../manifest`、`../../manifest`、`../../../manifest`、`manifest`，要求 `appname=zjhsql`），读不到时回退 `_PKG_VERSION_FALLBACK`（本版 `1.1.8`），此后随包发布无需再改代码；`manifest` 的 `version` 同步递增为 `1.1.8`。
 - 「关于」弹窗四个字段改为行式分散对齐（`www/index.html` 新增 `.abr` 行布局与 `.abr .k` 定宽两端对齐样式）：软件、算法内核、项目仓库、数据四行的标签宽度统一、冒号与取值列对齐，替代原 `<br>` 拼接。
-- 应用内「项目仓库」链接由上游源码仓库改为应用源仓库 `https://github.com/w5456448820/FnDepot`：页脚文案、`var REPO_URL`、`showAbout()` 内链接与「复制仓库链接」按钮同步；`server/idgen.py` 新增 `UPSTREAM_REPO_URL`（`id-number-generator`），检查更新（`RELEASE_PAGE` / `RELEASE_API`）与问题反馈（`FEEDBACK_URL`）仍指向上游仓库，`REPO_URL` 与 `/api/meta` 的 `repo_url` 返回 FnDepot。
+- 应用内「项目仓库」链接由上游源码仓库改为应用源仓库 `https://github.com/545648820/FnDepot`：页脚文案、`var REPO_URL`、`showAbout()` 内链接与「复制仓库链接」按钮同步；`server/idgen.py` 新增 `UPSTREAM_REPO_URL`（`id-number-generator`），检查更新（`RELEASE_PAGE` / `RELEASE_API`）与问题反馈（`FEEDBACK_URL`）仍指向上游仓库，`REPO_URL` 与 `/api/meta` 的 `repo_url` 返回 FnDepot。
 - 生成算法、校验位规则、接口字段、内置数据与 `vendor` Pillow 副本（304 个文件、x86_64 + aarch64 双架构）均无变更，1.1.7 可覆盖升级。
 - 1.1.7 安装包归档至 `zjhsql/history/zjhsql-1.1.7-all.fpk`，`fnpack.json` 中 1.1.7 的 `download_url` 同步改指 history 路径。
 
@@ -287,8 +407,8 @@
 
 - 构建：源码按官方标准布局组装（`manifest`、`ICON.PNG`、`ICON_256.PNG`、`README.md`、`VENDOR.md` 与 `cmd` / `config` / `wizard` 在包根，`server` / `ui` / `www` 归入 `app/`，排除 `__pycache__` 与 `*.pyc`），`fnpack build` 输出 `Packing successfully.`。
 - 签名包：size `21112852` Bytes、SHA256 `3b7d003d0afcd6fb7e8f2145e778cf26908f458ad912ac01986e01703ed88476`；外层 23 个条目与 1.1.7 结构一致；`META-INF/checksums.json` 列出 16 个文件，逐一 SHA256 复核全部匹配；`manifest` 的 `checksum` `47c0114ceb7ab594e4d8321f0af0473e` 与包内 `app.tgz` MD5 一致；`signature.json` 为 `version=1` / `algorithm=RSA-SHA256`，`certificate_sha256` `d7c214f2e6e0b5ce3a2f1973534ed347388291f7ce2fdda01002dd424ec108d9` 与包内 `developer.crt`、本机开发者证书 DER 指纹一致；私钥未入包。
-- 包内文件：`app.tgz` size `21207524`、343 个条目（`vendor` 311 个），无 `.pyc` / `__pycache__`；`www/index.html` 含 `https://github.com/w5456448820/FnDepot`、`.abr` 样式与 `UPSTREAM_URL`，`server/idgen.py` 含 `_PKG_VERSION_FALLBACK = "1.1.8"`、`UPSTREAM_REPO_URL`。
-- 本地运行验证：启动 `server/server.py` 后 `/api/meta` 返回 `pkg_version=1.1.8`、`version_tag=V3.2.5`、`repo_url=https://github.com/w5456448820/FnDepot`，服务正常退出、端口 23180 已释放。
+- 包内文件：`app.tgz` size `21207524`、343 个条目（`vendor` 311 个），无 `.pyc` / `__pycache__`；`www/index.html` 含 `https://github.com/545648820/FnDepot`、`.abr` 样式与 `UPSTREAM_URL`，`server/idgen.py` 含 `_PKG_VERSION_FALLBACK = "1.1.8"`、`UPSTREAM_REPO_URL`。
+- 本地运行验证：启动 `server/server.py` 后 `/api/meta` 返回 `pkg_version=1.1.8`、`version_tag=V3.2.5`、`repo_url=https://github.com/545648820/FnDepot`，服务正常退出、端口 23180 已释放。
 - 未做实机安装验证（本次仅本地构建与静态/运行校验），实机结果待补。
 
 ## [1.1.7] - 2026-12-18
@@ -307,15 +427,7 @@
 - `fnpack cert status` 显示 `Developer certificate is ready.`；证书有效期 2026-12-18 至 2027-12-18。
 - 实机验证：1.1.7 签名包在 fnOS 实机（ARM、X86）安装并启动成功，系统签名校验与包完整性校验通过，Web 界面正常渲染；六类号码（scc / biz / org / id / phone / bank）生成、证件照彩色与黑白输出、四类数据状态与联网更新接口均正常，与 1.1.6 行为一致；1.1.6 可直接覆盖升级。
 - 文档复核：根 `README.md`、`zjhsql/README.md`、`zjhsql/src/README.md` 与 `fnpack.json` 的版本号、包路径、签名口径、校验值、测试状态与目录结构统一为 1.1.7；修正根 README 目录结构中缺失的 1.1.6 归档条目与 `zjhsql/src/README.md` 中滞后的当前版本链接；移除 `zjhsql/README.md` 末尾遗留的 AI 生成提示行。
-- 应用源地址统一为 `https://github.com/w5456448820/FnDepot`：根 `README.md` 应用列表下新增「应用源仓库（飞牛版本）」一行，`zjhsql/README.md` 头部新增「应用源仓库」行，`fnpack.json` 的 `source_info.homepage`、`apps.zjhsql.maintainer_url`、`distributor_url` 同步指向该仓库（上游应用源码地址仍在 README 与包内 `manifest` 保留）。
-
-## [Unreleased] - 2026-12-15
-
-### 新增
-
-- 收录 `zjhsql` 的飞牛 FPK 构建源码：`zjhsql/src/` 含 `manifest`、`cmd`、`config`、`wizard`、`ui`、`www`、`server`（服务端与证件照实现、内置数据、字体素材）与 `build/`（`build_fpk.py` 打包脚本、`check_elf_deps.py` vendor 依赖自检）。
-- 源码可复现发布包：用该源码 + 已入库 `vendor` 打包，产物哈希与 `fnpack.json` 登记值一致（1.1.5：11952646 Bytes / SHA256 `70a78c28…a500f8`；1.1.6：20504339 Bytes / SHA256 `88af07dc…cf0e5`）。
-- `server/vendor`（Pillow 13.0.0 预编译扩展，cp311 / cp312，x86_64 + aarch64 双架构共 304 个文件、约 59.8 MB）随源码入库，克隆即可打包，无需本地生成；来源 wheel 与规模记录在 `zjhsql/src/VENDOR.md`，`zjhsql/src/README.md` 保留重新生成步骤。打包前仍强制做 ELF `DT_NEEDED` 自检，缺库中止。
+- 应用源地址统一为 `https://github.com/545648820/FnDepot`：根 `README.md` 应用列表下新增「应用源仓库（飞牛版本）」一行，`zjhsql/README.md` 头部新增「应用源仓库」行，`fnpack.json` 的 `source_info.homepage`、`apps.zjhsql.maintainer_url`、`distributor_url` 同步指向该仓库（上游应用源码地址仍在 README 与包内 `manifest` 保留）。
 
 ## [1.1.6] - 2026-12-15
 
@@ -418,7 +530,7 @@
 
 ### 变更
 
-- 首页按上游 [id-number-generator](https://github.com/w5456448820/id-number-generator) V3.2.5 桌面版重做：改为双栏卡片布局，左侧身份证卡，右上企业类三号同卡（统一社会信用代码 / 组织机构代码 / 注册号），右中手机号卡，右下银行卡卡；卡片坐标、宽高与配色（背景、卡片描边、主色、页头按钮、正文与次要文字色）对齐桌面版源码，标题、页头按钮与底部声明位置一致。
+- 首页按上游 [id-number-generator](https://github.com/545648820/id-number-generator) V3.2.5 桌面版重做：改为双栏卡片布局，左侧身份证卡，右上企业类三号同卡（统一社会信用代码 / 组织机构代码 / 注册号），右中手机号卡，右下银行卡卡；卡片坐标、宽高与配色（背景、卡片描边、主色、页头按钮、正文与次要文字色）对齐桌面版源码，标题、页头按钮与底部声明位置一致。
 - 「检查更新」与「数据更新」由独立标签收进顶部页头按钮与模态面板，「关于 / 重置 / 保存位置」入口保留在页头；页脚改为项目仓库、问题反馈与合规声明，仓库与反馈点击改为复制链接，不再新开浏览器标签页。
 - 默认值改为「随机」：身份证省 / 市 / 区、出生年 / 月 / 日、性别、企业省市县、手机号省 / 市 / 运营商、银行卡行名 / 卡类型均默认随机；姓名、民族、签发机关、有效期限、住址预填示例值，有效期限支持回车与失焦后统一规范为 `YYYY.MM.DD-YYYY.MM.DD`。
 
@@ -460,7 +572,7 @@
 
 ### 新增
 
-- 移植上游 [id-number-generator](https://github.com/w5456448820/id-number-generator) V3.2.5 桌面版的**证件照生成**：新增「证件照」标签，填写姓名、性别、民族、出生日期、住址、公民身份号码、签发机关、有效期限并可上传头像，生成 2480x3508 居民身份证扫描件模板图，支持彩色 / 黑白 / 两者、自动抠图与容差调节（10~150）、JPEG / PNG 输出，预览区可单张下载。
+- 移植上游 [id-number-generator](https://github.com/545648820/id-number-generator) V3.2.5 桌面版的**证件照生成**：新增「证件照」标签，填写姓名、性别、民族、出生日期、住址、公民身份号码、签发机关、有效期限并可上传头像，生成 2480x3508 居民身份证扫描件模板图，支持彩色 / 黑白 / 两者、自动抠图与容差调节（10~150）、JPEG / PNG 输出，预览区可单张下载。
 - 移植上游桌面版的**四类数据联网更新**：新增「数据与更新」标签，行政区划（pca-code）、银行 BIN（banks）、手机号段（phonearea）、民族代码（nations）支持立即联网更新、刷新状态、恢复内置数据；更新写入应用数据目录，失败自动回滚，内置数据始终可用。
 - 新增接口 `GET /api/photo/status`、`POST /api/photo`、`GET /api/data/status`、`POST /api/data/update`、`POST /api/data/reset`、`GET /api/update/check`；`GET /api/health` 增加 `photo_source` 字段反映 Pillow 来源。
 - 包内新增 `app/server/vendor`（x86_64 预编译 Pillow cp311 / cp312 解压副本）与 `server/pylib.py`：优先使用系统 Pillow，缺失时按 Python ABI 自动加载包内副本并写入 `sys.path`，证件照功能无需 fnOS 侧安装任何依赖。
@@ -482,7 +594,7 @@
 
 ### 新增
 
-- 内核跟随上游 [id-number-generator](https://github.com/w5456448820/id-number-generator) V3.2.5 重写：`app/server/idgen.py` 的算法、校验位规则与区划 / 银行 BIN / 手机号段 / 民族数据均抽取自上游 V3.2.5 源码，仅剥离 Tkinter 界面、证件照与联网更新等桌面专属部分。
+- 内核跟随上游 [id-number-generator](https://github.com/545648820/id-number-generator) V3.2.5 重写：`app/server/idgen.py` 的算法、校验位规则与区划 / 银行 BIN / 手机号段 / 民族数据均抽取自上游 V3.2.5 源码，仅剥离 Tkinter 界面、证件照与联网更新等桌面专属部分。
 - 号码类型由 3 类扩展到 6 类：新增手机号码（按省 / 市 / 运营商号段生成）与银行卡号（银行 BIN + Luhn 校验位），营业执照注册号按 ISO 7064 MOD 11-2 计算第 15 位校验码，组织机构代码支持带横线 / 不带横线两种输出。
 - 新增 `GET /api/meta` 元数据接口（版本号、区划、银行与卡类型、手机号省份、生成上限）；`GET /api/health` 返回版本号。
 - 生成接口支持完整参数：省 / 市 / 区三级联动、出生日期与性别、机构代码输出格式、手机号省份 / 城市 / 运营商、银行与卡类型；单次生成上限 200 条，非法参数返回 400 与具体原因。

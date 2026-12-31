@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 证件号生成器 · fnOS Web 版算法内核
-来源：https://github.com/w5456448820/id-number-generator
+来源：https://github.com/545648820/id-number-generator
 桌面版 V3.2.5 的单文件 id_generator.py，按行抽取其中的常量、数据加载与号码生成算法，
 未改动任何校验位算法。桌面专属的 Tkinter 界面在 Web 版中由 app/www 前端取代；
 证件照（app/server/photo）与联网更新（app/server/datasync.py）已同步移植。
@@ -18,8 +18,8 @@ from datetime import date, datetime, timedelta
 APP_VERSION = "3.2.5"                 # 上游桌面版算法内核版本
 APP_VERSION_TAG = "V" + APP_VERSION
 APP_NAME = "ZhengJianHaoGenerator"
-UPSTREAM_REPO_URL = "https://github.com/w5456448820/id-number-generator"  # 上游桌面版源码（发行版 / 检查更新）
-REPO_URL = "https://github.com/w5456448820/FnDepot"                        # 应用界面展示的项目仓库
+UPSTREAM_REPO_URL = "https://github.com/545648820/id-number-generator"  # 上游桌面版源码（发行版 / 检查更新）
+REPO_URL = "https://github.com/545648820/FnDepot"                        # 应用界面展示的项目仓库
 FEEDBACK_URL = REPO_URL + "/issues/new"                                     # 问题反馈：走应用源仓库，与页脚展示一致
 
 # 数据目录：app/server（与四个 JSON 同目录，随包分发）
@@ -164,7 +164,7 @@ def nation_short(full):
 #   桌面版用于刷新四份数据和自更新检查，Web 版沿用同一套数据源与镜像顺序。
 # =============================================================================
 
-_PKG_VERSION_FALLBACK = "1.2.7"   # 兜底值：找不到 manifest 时使用，打包升级时同步修改
+_PKG_VERSION_FALLBACK = "1.2.8"   # 兜底值：找不到 manifest 时使用，打包升级时同步修改
 
 
 def _detect_pkg_version():
@@ -246,7 +246,7 @@ SOURCE_LINKS = {
 
 # 软件自身版本更新：查 FnDepot 自己的 Releases（fnOS 应用包 = FPK，走包版本号）
 RELEASE_PAGE = REPO_URL + "/releases/latest"
-RELEASE_API = ("https://api.github.com/repos/w5456448820/FnDepot/"
+RELEASE_API = ("https://api.github.com/repos/545648820/FnDepot/"
                "releases?per_page=30")
 # Release tag 命名：v1.1.9 / 1.1.9 / zjhsql-v1.1.9 均认，其它应用的包 tag 自动跳过
 RELEASE_TAG_RE = re.compile(r"^(?:zjhsql|zjhsql[-_ ]fnos)?[-_ ]?[vV]?"

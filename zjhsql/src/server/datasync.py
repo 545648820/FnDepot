@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 证件号生成器 · fnOS Web 版联网更新
-来源：https://github.com/w5456448820/id-number-generator
+来源：https://github.com/545648820/id-number-generator
 移植自桌面版 V3.2.5 的 _http_get() / _gh_get() / parse_mca_html() /
 build_pca_from_mca() / build_banks() / build_nations() / build_phone() /
 build_phone_zdb() / do_update()，加工口径与上游逐行一致。

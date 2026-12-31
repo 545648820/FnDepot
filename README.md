@@ -10,16 +10,16 @@
 
 在 FnDepot 客户端（需 v0.0.7 或更高版本）中添加以下任一地址：
 
-- GitHub 仓库根地址：`https://github.com/w5456448820/FnDepot`
-- JSON 直链：`https://raw.githubusercontent.com/w5456448820/FnDepot/main/fnpack.json`
+- GitHub 仓库根地址：`https://github.com/545648820/FnDepot`
+- JSON 直链：`https://raw.githubusercontent.com/545648820/FnDepot/main/fnpack.json`
 
 ## 应用列表
 
 | 应用 | 应用标识 | 最新版本 | 架构 | 服务端口 | 源码 | 详情 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 证件号生成器 | `zjhsql` | 1.2.7 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/w5456448820/id-number-generator) | [README](zjhsql/README.md) |
-| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | 已废弃，后续不在更新 | [README](HFish/README.md) |
-| HFish 蜜罐（轻量版） | `HFishLite` | 1.2.4 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
+| 证件号生成器 | `zjhsql` | 1.2.8 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/545648820/id-number-generator) | [README](zjhsql/README.md) |
+| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | 已废弃，后续不再更新 | [README](HFish/README.md) |
+| HFish 蜜罐（轻量版） | `HFishLite` | 1.2.5 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
 
 - 应用标识即 `appname`，需与安装包 `manifest` 中的 `appname` 完全一致（区分大小写）。
 - 应用详情（功能说明、版本历史、构建方法与校验值）见对应应用目录内的 `README.md`。
@@ -28,9 +28,10 @@
 
 - 版本号遵循 SemVer。每发布一个新版本：在 `fnpack.json` 的 `apps.<appname>.releases` 下新增一个版本键，登记该版本 `changelog`、`updated_at` 与 `packages.<arch>`（`download_url` / `sha256` / `size`）。
 - **已发布版本的安装包不可变**：一旦登记，对应 fpk 不再覆盖改写；功能或图标有任何改动一律递增版本号重新发布，避免客户端 hash 校验冲突。
-- 安装包存放位置：最新版本放在应用目录根下（`<appname>/<appname>-<版本>-all.fpk`），历史版本统一归档到 `<appname>/history/`。
+- 安装包存放位置：最新版本放在应用目录根下，历史版本统一归档到 `<appname>/history/`。文件命名历史上有三种写法，语义都是 `all` 架构单包：`<appname>-<版本>-all.fpk`（如 `zjhsql-1.2.8-all.fpk`）、`<appname><版本>.fpk`（HFishLite 1.1.0 起，如 `HFishLite1.2.5.fpk`）、`<appname>_<版本>.fpk`（`HFish_1.0.0.fpk`）。新增应用统一使用 `<appname>-<版本>-all.fpk`；已发布包的旧命名不改，遵守安装包不可变原则。
 - 例外：单个 FPK 超过 GitHub 单文件 100 MB 限制时，安装包以 GitHub Release 资产发布（tag 名 `v<版本>`），`download_url` 使用 Release 资产绝对地址，仓库内仅保存该目录的 `README.md`、`icon.png` 与预览图。
 - 历史版本默认保留，客户端可回装旧版；单应用 `releases` 条目上限 100 个，超出需清理最旧归档。
+- Release tag 命名：HFishLite 1.2.0 起统一为 `HFishLite-v<版本>`；更早的历史 tag `v1.0.0`（HFish）、`v1.1.0` / `v1.1.2` / `v1.1.5`（HFishLite 早期）保留不改名，避免已发布资产的下载地址失效。
 - 各应用版本以 SemVer 独立演进；应用目录内的 `README.md` 只描述该应用当前形态与自身版本历史。
 
 ## 目录结构
@@ -42,7 +43,7 @@
 ├── README.md                         # 源规范与应用列表（本文件）
 ├── zjhsql/                           # 应用目录：证件号生成器
     ├── README.md                     # 应用详情：说明 / 版本历史 / 构建 / 校验
-    ├── zjhsql-1.2.7-all.fpk          # 当前版本（开发者证书签名包）
+    ├── zjhsql-1.2.8-all.fpk          # 当前版本（开发者证书签名包）
     ├── icon.png
     ├── previews/                     # 预览图：750 × 1624 px（手机竖屏），PNG，单张 < 5 M
     ├── history/                      # 历史版本归档（版本明细见 zjhsql/README.md）
@@ -62,9 +63,9 @@
 └── HFishLite/                     # 应用目录：HFish 蜜罐（轻量版）
     ├── README.md                  # 应用说明、运行设置字段与选项、版本历史、测试状态与校验
     ├── CHANGELOG.md               # 应用级变更记录
-    ├── HFishLite1.2.4.fpk         # 最新版本
+    ├── HFishLite1.2.5.fpk         # 最新版本
     ├── icon.png                   # 应用图标（256 × 256 PNG）
-    ├── previews/                  # 预览图：PNG，单张 < 5 MB
+    ├── previews/                  # 预览图：PNG，单张 < 5 MB（1.2.5 仅上架卸载确认页，其余待真机重截）
     └── src/                       # 打包源码（飞牛 FPK 工程，见 src/README.md）
         ├── manifest
         ├── cmd/  config/  wizard/

@@ -1,9 +1,9 @@
 {
   "schema_version": "2",
   "source_info": {
-    "name": "w545648820应用源",
-    "author": "w5456448820",
-    "homepage": "https://github.com/w5456448820/FnDepot",
+    "name": "545648820应用源",
+    "author": "545648820",
+    "homepage": "https://github.com/545648820/FnDepot",
     "description": "个人维护的飞牛 fnOS 第三方应用源，仅收录自研并实测通过的应用；仓库按应用分类分目录组织，客户端可按分类筛选浏览。"
   },
   "apps": {
@@ -29,17 +29,17 @@
         "zjhsql/previews/preview_9_checkupdate.png"
       ],
       "readme_url": "zjhsql/README.md",
-      "maintainer": "w5456448820",
-      "maintainer_url": "https://github.com/w5456448820/FnDepot",
-      "distributor": "w5456448820",
-      "distributor_url": "https://github.com/w5456448820/FnDepot",
+      "maintainer": "545648820",
+      "maintainer_url": "https://github.com/545648820/FnDepot",
+      "distributor": "545648820",
+      "distributor_url": "https://github.com/545648820/FnDepot",
       "run_as": "package",
       "install_type": "",
       "is_docker": false,
       "service_port": "23180",
       "releases": {
         "1.0.0": {
-          "changelog": "首个版本（历史归档）：网页版证件号生成器，23180 端口提供网页服务。该版本已合并为 platform=all 单包，包内仅含脚本与静态资源，无架构相关二进制。已知问题：包内图标取自 arm 包，重装后图标显示异常，请升级至 1.0.1。",
+          "changelog": "首个版本（历史归档）：网页版证件号生成器，23180 端口提供网页服务。该版本已合并为 platform=all 单包，包内仅含脚本与静态资源，无架构相关二进制。已知问题：包内图标取自 arm 包，重装后图标显示异常，请升级至 1.0.1。 归档说明：`zjhsql/history/` 同时保留当时按架构拆分的历史包 `zjhsql-1.0.0-arm.fpk` 与 `zjhsql-1.0.0-x86.fpk`，仅作历史留存、不参与本索引登记，客户端始终安装 `all` 包。",
           "updated_at": "2026-11-20T16:30:00+08:00",
           "os_min_version": "0.0.1",
           "packages": {
@@ -171,7 +171,7 @@
           }
         },
         "1.1.8": {
-          "changelog": "界面三处调整（用户截图反馈），生成算法、校验位规则、接口与内置数据均无变更，1.1.7 可覆盖升级；1.1.7 安装包已归档至 history/。① 主界面版本号改为显示 FPK 包版本：页头与「关于」显示 manifest.version（V1.1.8），不再以算法版本号充当软件版本，算法版本降级标注为「算法内核 V3.2.5」；服务端 PKG_VERSION 改为运行时读取同包 manifest 的 version（缺失时回退内置值 1.1.8），随包发布无需再改代码。② 「关于」弹窗四行字段改为行式分散对齐：软件、算法内核、项目仓库、数据统一为定宽标签两端对齐、冒号与取值列对齐，标签不再长短参差。③ 应用内「项目仓库」链接由上游源码仓库改为应用源仓库 FnDepot（https://github.com/w5456448820/FnDepot），页脚与「复制仓库链接」按钮同步；检查更新与问题反馈仍指向上游 id-number-generator（新增 UPSTREAM_REPO_URL，releases/latest 与 issues 继续取上游仓库）。签名包结构与 1.1.7 相同（META-INF：developer.crt、signature.json（version 1、RSA-SHA256）、checksums.json 逐文件 SHA256），app.tgz 内 vendor Pillow 304 个文件不变；本版包结构、证书指纹与 checksums 逐文件校验已复核通过，尚未做实机安装验证。",
+          "changelog": "界面三处调整（用户截图反馈），生成算法、校验位规则、接口与内置数据均无变更，1.1.7 可覆盖升级；1.1.7 安装包已归档至 history/。① 主界面版本号改为显示 FPK 包版本：页头与「关于」显示 manifest.version（V1.1.8），不再以算法版本号充当软件版本，算法版本降级标注为「算法内核 V3.2.5」；服务端 PKG_VERSION 改为运行时读取同包 manifest 的 version（缺失时回退内置值 1.1.8），随包发布无需再改代码。② 「关于」弹窗四行字段改为行式分散对齐：软件、算法内核、项目仓库、数据统一为定宽标签两端对齐、冒号与取值列对齐，标签不再长短参差。③ 应用内「项目仓库」链接由上游源码仓库改为应用源仓库 FnDepot（https://github.com/545648820/FnDepot），页脚与「复制仓库链接」按钮同步；检查更新与问题反馈仍指向上游 id-number-generator（新增 UPSTREAM_REPO_URL，releases/latest 与 issues 继续取上游仓库）。签名包结构与 1.1.7 相同（META-INF：developer.crt、signature.json（version 1、RSA-SHA256）、checksums.json 逐文件 SHA256），app.tgz 内 vendor Pillow 304 个文件不变；本版包结构、证书指纹与 checksums 逐文件校验已复核通过，尚未做实机安装验证。",
           "updated_at": "2026-12-18T16:10:00+08:00",
           "os_min_version": "0.0.1",
           "packages": {
@@ -183,7 +183,7 @@
           }
         },
         "1.1.9": {
-          "changelog": "界面移除联网数据更新与检查更新入口（用户截图反馈要求），问题反馈改指应用源仓库；生成算法、校验位规则、接口字段、内置数据与包内 vendor Pillow 304 个文件均无变更，1.1.8 可覆盖升级；1.1.8 安装包已归档至 history/。① 删除页头「数据更新」按钮（#btnData）与页脚「检查更新」链接（#lnkUpd），连同 renderSources / srcFootActions / syncData / resetData / reloadMeta / openSrcDlg / plainNotes / checkUpdate 整段脚本与两个事件绑定，www/index.html 由 54489 字节降至 49134 字节，界面不再提供数据联网更新与检查更新操作；后端 /api/app/latest、/api/update/status 与 server/datasync.py 仍在包内（接口可直连，属遗留待清理项）。② 问题反馈改指 https://github.com/w5456448820/FnDepot/issues/new：服务端 idgen.py 新增 FEEDBACK_URL = REPO_URL + \"/issues/new\" 并由 meta_payload() 随 /api/meta 返回 feedback_url，前端默认值与启动逻辑同步（优先 META.feedback_url，缺失时由 META.repo_url 派生），修复此前「问题反馈」复制到上游 id-number-generator 的 issues 的问题。③ manifest.version 与兜底 _PKG_VERSION_FALLBACK 同步递增为 1.1.9。本版包结构、证书指纹、checksums 逐文件校验与 /api/meta 运行校验已复核通过，尚未做实机安装验证。",
+          "changelog": "界面移除联网数据更新与检查更新入口（用户截图反馈要求），问题反馈改指应用源仓库；生成算法、校验位规则、接口字段、内置数据与包内 vendor Pillow 304 个文件均无变更，1.1.8 可覆盖升级；1.1.8 安装包已归档至 history/。① 删除页头「数据更新」按钮（#btnData）与页脚「检查更新」链接（#lnkUpd），连同 renderSources / srcFootActions / syncData / resetData / reloadMeta / openSrcDlg / plainNotes / checkUpdate 整段脚本与两个事件绑定，www/index.html 由 54489 字节降至 49134 字节，界面不再提供数据联网更新与检查更新操作；后端 /api/app/latest、/api/update/status 与 server/datasync.py 仍在包内（接口可直连，属遗留待清理项）。② 问题反馈改指 https://github.com/545648820/FnDepot/issues/new：服务端 idgen.py 新增 FEEDBACK_URL = REPO_URL + \"/issues/new\" 并由 meta_payload() 随 /api/meta 返回 feedback_url，前端默认值与启动逻辑同步（优先 META.feedback_url，缺失时由 META.repo_url 派生），修复此前「问题反馈」复制到上游 id-number-generator 的 issues 的问题。③ manifest.version 与兜底 _PKG_VERSION_FALLBACK 同步递增为 1.1.9。本版包结构、证书指纹、checksums 逐文件校验与 /api/meta 运行校验已复核通过，尚未做实机安装验证。",
           "updated_at": "2026-12-18T17:20:00+08:00",
           "os_min_version": "0.0.1",
           "packages": {
@@ -195,7 +195,7 @@
           }
         },
         "1.2.0": {
-          "changelog": "撤销 1.1.9 的界面删减，恢复 1.1.8 界面结构，并把「检查更新」改为比对应用源仓库的 FPK 包版本；生成算法、校验位规则、接口字段、内置数据与包内 vendor 均无变更，1.1.9 可覆盖升级；1.1.9 安装包已归档至 history/。① 恢复页头「数据更新」按钮（#btnData）、页脚「检查更新」链接（#lnkUpd）及 renderSources / srcFootActions / syncData / resetData / reloadMeta / openSrcDlg / plainNotes / checkUpdate 整段脚本与事件绑定（自 1.1.8 提交 a4752ab 还原，www/index.html 由 49134 字节回升至 58326 字节）。② 检查更新改指 FnDepot Releases：idgen.py 新增 RELEASE_PAGE、RELEASE_API（api.github.com/repos/w5456448820/FnDepot/releases）与 RELEASE_TAG_RE（识别 v1.1.9 / 1.1.9 / zjhsql-v1.1.9，跳过其它应用 tag），datasync.py 的 check_release() 遍历 Releases 取本应用版本号最大者，/api/app/latest 返回 tag / version / current / kernel / pkg_version / is_newer / page / repo，弹窗按 FPK 包版本展示并注明升级走应用中心。③ 按钮连点修复：新增 srcDlgAlive() 守卫，syncData() / resetData() 加 btn.disabled 入口守卫并在请求后恢复按钮与文案，checkUpdate() 加 _updChecking 标志，连点只提示不重复请求。④ 1.1.9 的问题反馈改指 FnDepot issues/new 保留；manifest.version 与兜底 _PKG_VERSION_FALLBACK 同步递增为 1.2.0。签名包结构与 1.1.9 相同（META-INF：developer.crt、signature.json（version 1、RSA-SHA256、certificate_sha256 与证书指纹 d7c214f2…08d9 一致）、checksums.json 逐文件 SHA256），app.tgz 343 个条目；本版包结构、签名、checksums 逐文件校验与 /api/meta、/api/app/latest 运行校验已复核通过，用户 fnOS 实机安装验证通过。",
+          "changelog": "撤销 1.1.9 的界面删减，恢复 1.1.8 界面结构，并把「检查更新」改为比对应用源仓库的 FPK 包版本；生成算法、校验位规则、接口字段、内置数据与包内 vendor 均无变更，1.1.9 可覆盖升级；1.1.9 安装包已归档至 history/。① 恢复页头「数据更新」按钮（#btnData）、页脚「检查更新」链接（#lnkUpd）及 renderSources / srcFootActions / syncData / resetData / reloadMeta / openSrcDlg / plainNotes / checkUpdate 整段脚本与事件绑定（自 1.1.8 提交 a4752ab 还原，www/index.html 由 49134 字节回升至 58326 字节）。② 检查更新改指 FnDepot Releases：idgen.py 新增 RELEASE_PAGE、RELEASE_API（api.github.com/repos/545648820/FnDepot/releases）与 RELEASE_TAG_RE（识别 v1.1.9 / 1.1.9 / zjhsql-v1.1.9，跳过其它应用 tag），datasync.py 的 check_release() 遍历 Releases 取本应用版本号最大者，/api/app/latest 返回 tag / version / current / kernel / pkg_version / is_newer / page / repo，弹窗按 FPK 包版本展示并注明升级走应用中心。③ 按钮连点修复：新增 srcDlgAlive() 守卫，syncData() / resetData() 加 btn.disabled 入口守卫并在请求后恢复按钮与文案，checkUpdate() 加 _updChecking 标志，连点只提示不重复请求。④ 1.1.9 的问题反馈改指 FnDepot issues/new 保留；manifest.version 与兜底 _PKG_VERSION_FALLBACK 同步递增为 1.2.0。签名包结构与 1.1.9 相同（META-INF：developer.crt、signature.json（version 1、RSA-SHA256、certificate_sha256 与证书指纹 d7c214f2…08d9 一致）、checksums.json 逐文件 SHA256），app.tgz 343 个条目；本版包结构、签名、checksums 逐文件校验与 /api/meta、/api/app/latest 运行校验已复核通过，用户 fnOS 实机安装验证通过。",
           "updated_at": "2026-12-19T10:05:00+08:00",
           "os_min_version": "0.0.1",
           "packages": {
@@ -260,9 +260,21 @@
           "os_min_version": "1.1.3100",
           "packages": {
             "all": {
-              "download_url": "zjhsql/zjhsql-1.2.7-all.fpk",
+              "download_url": "zjhsql/history/zjhsql-1.2.7-all.fpk",
               "sha256": "70a9bd4e4e6a4e10e96c9fc70d67e574cd6a2316b208a48f3276562cde7b6cb6",
               "size": 21132414
+            }
+          }
+        },
+        "1.2.8": {
+          "changelog": "【账号更名】仓库 GitHub 账号由 w5456448820 更名为 545648820，本版仅同步仓库与接口地址，功能与界面零变更，1.2.7 可直接覆盖升级。① manifest 的 maintainer / distributor / maintainer_url / distributor_url 改为新账号；server/idgen.py（仓库页、Releases API、raw 地址与兜底版本常量）、server/datasync.py（Releases 接口）、server/photo/__init__.py、www/index.html（页脚与关于弹窗的项目仓库链接）同步替换。② manifest.version 与 _PKG_VERSION_FALLBACK 升至 1.2.8，os_min_version 保持 1.1.3100，算法内核 APP_VERSION 仍为 3.2.5；与 1.2.7 包内 app.tgz 逐文件比对，328 个文件中 4 个不同（server/datasync.py、server/idgen.py、server/photo/__init__.py、www/index.html），差异仅限账号字符串与兜底版本常量。③ 1.2.7 安装包归档至 history/。验证：按官方 fnpack 1.3.4 标准布局重组并签名；包 SHA256 da40602e3807d4d239a6074369962817e273abdb0a6a6998984a6912a667bc17，大小 21131794 字节，manifest checksum 与 app.tgz MD5 一致（17138208fb705a22494bf4948c59e084），META-INF 16 项 RSA-SHA256 签名完整、证书指纹与 developer.crt 一致，app.tgz 345 项，www 仅 index.html 与 icon-256.png，无 _probe.html 与 __pycache__；未做 fnOS 实机验证。",
+          "updated_at": "2026-12-31T16:00:00+08:00",
+          "os_min_version": "1.1.3100",
+          "packages": {
+            "all": {
+              "download_url": "zjhsql/zjhsql-1.2.8-all.fpk",
+              "sha256": "da40602e3807d4d239a6074369962817e273abdb0a6a6998984a6912a667bc17",
+              "size": 21131794
             }
           }
         }
@@ -279,22 +291,22 @@
       ],
       "icon_url": "HFish/icon.png",
       "readme_url": "HFish/README.md",
-      "maintainer": "w5456448820",
-      "maintainer_url": "https://github.com/w5456448820",
-      "distributor": "w5456448820",
-      "distributor_url": "https://github.com/w5456448820",
+      "maintainer": "545648820",
+      "maintainer_url": "https://github.com/545648820",
+      "distributor": "545648820",
+      "distributor_url": "https://github.com/545648820",
       "run_as": "root",
       "install_type": "",
       "is_docker": false,
       "service_port": "4433",
       "releases": {
         "1.0.0": {
-          "changelog": "首个版本：双架构合一包（x86_64 与 ARM64 均为 HFish 3.3.6 官方原版程序，安装时按 uname -m 自动部署）；Web 管理台 HTTPS 4433、节点通信 4434，桌面入口为 HTTPS 直连；以 root 运行，运行数据位于 /var/apps/HFish/var/hfish 并软链接到 /usr/share/hfish，卸载仅移除软链接。不接入飞牛统一网关：包内无 gateway.py / gateway_watchdog.sh，cmd/main 无网关启停逻辑，ui/config 无 gatewayPrefix / gatewaySocket，manifest 无 install_dep_apps，os_min_version 为 0.0.1，不再要求 fnOS 1.1.3100。",
+          "changelog": "首个版本：双架构合一包（x86_64 与 ARM64 均为 HFish 3.3.6 官方原版程序，安装时按 uname -m 自动部署）；Web 管理台 HTTPS 4433、节点通信 4434，桌面入口为 HTTPS 直连；以 root 运行，运行数据位于 /var/apps/HFish/var/hfish 并软链接到 /usr/share/hfish，卸载仅移除软链接。不接入飞牛统一网关：包内无 gateway.py / gateway_watchdog.sh，cmd/main 无网关启停逻辑，ui/config 无 gatewayPrefix / gatewaySocket，manifest 无 install_dep_apps，os_min_version 为 0.0.1，不再要求 fnOS 1.1.3100。 历史遗留说明：该包的 `os_min_version` 保留占位值 `0.0.1`，与后来 HFishLite 按实测环境声明的 `1.2.1202` 不同；HFish 已废弃、不再重新打包上架，此值仅随历史包固化保留。",
           "updated_at": "2026-12-25T16:46:53+08:00",
           "os_min_version": "0.0.1",
           "packages": {
             "all": {
-              "download_url": "https://github.com/w5456448820/FnDepot/releases/download/v1.0.0/HFish_1.0.0.fpk",
+              "download_url": "https://github.com/545648820/FnDepot/releases/download/v1.0.0/HFish_1.0.0.fpk",
               "sha256": "175edc7ab1ddc6a3ab4fb0adf2764508907fc2b31d4e3f4c220f8c80c109c223",
               "size": 246799410
             }
@@ -313,15 +325,13 @@
       ],
       "icon_url": "HFishLite/icon.png",
       "preview_urls": [
-        "HFishLite/previews/preview_1_network.png",
-        "HFishLite/previews/preview_2_uninstall.png",
-        "HFishLite/previews/preview_3_settings.png"
+        "HFishLite/previews/preview_2_uninstall.png"
       ],
       "readme_url": "HFishLite/README.md",
-      "maintainer": "w5456448820",
-      "maintainer_url": "https://github.com/w5456448820",
-      "distributor": "w5456448820",
-      "distributor_url": "https://github.com/w5456448820",
+      "maintainer": "545648820",
+      "maintainer_url": "https://github.com/545648820",
+      "distributor": "545648820",
+      "distributor_url": "https://github.com/545648820",
       "run_as": "root",
       "install_type": "",
       "is_docker": false,
@@ -348,6 +358,18 @@
               "download_url": "HFishLite/HFishLite1.2.4.fpk",
               "sha256": "b2b060e4e1458f401ba5389e64fedcdb903ca67babf98cc9a5a29fadb391748a",
               "size": 136388
+            }
+          }
+        },
+        "1.2.3": {
+          "changelog": "1.2.3：① 移除应用设置中的「运行设置」页面，应用内不再提供任何配置项（`wizard/config` 从包内删除）；② 安装向导「网络监听」移除 IPv6 开关，安装后默认同时监听 IPv4 与 IPv6（双栈），如需限制 IPv6 请在内核或防火墙层处理；③ 监听地址固定为自动（全部网卡），端口与其余脚本逻辑未改动；④ 该包此前未登记进本索引，现补齐发行记录，包内 checksums 19 项、manifest checksum 与 app.tgz MD5 一致（68dc9eac7a904fc62fc92501167634ed）。",
+          "updated_at": "2026-12-31T14:44:26+08:00",
+          "os_min_version": "0.0.1",
+          "packages": {
+            "all": {
+              "download_url": "HFishLite/HFishLite1.2.3.fpk",
+              "sha256": "f2f94cd8f03f017a26532d05bc3a7dd82ada130c2f9d49e268a17d73275882b0",
+              "size": 136218
             }
           }
         },
@@ -396,6 +418,18 @@
               "download_url": "HFishLite/HFishLite1.1.7.fpk",
               "sha256": "f4b373daf8484b8e8bf672a5a3263e77b458d11bdc77584366dfcd3ba58d3451",
               "size": 136319
+            }
+          }
+        },
+        "1.1.6": {
+          "changelog": "1.1.6：① 安装阶段监听地址固定为「自动（全部网卡）」，安装向导不再收集该字段；② 内置节点上报地址自愈、低端口蜜罐与端口放行口径沿用 1.1.5；③ 该包此前未登记进本索引，现补齐发行记录，包内 checksums 20 项、manifest checksum 与 app.tgz MD5 一致。",
+          "updated_at": "2026-12-31T14:44:26+08:00",
+          "os_min_version": "0.0.1",
+          "packages": {
+            "all": {
+              "download_url": "HFishLite/HFishLite1.1.6.fpk",
+              "sha256": "d30023b117b0f12097270457ba27f70578ba927c3672561deeb511924a338c83",
+              "size": 136379
             }
           }
         },

@@ -1,19 +1,19 @@
 appname                    = zjhsql
-version                    = 1.2.7
+version                    = 1.2.8
 display_name               = 证件号生成器
 desc                       = 生成统一社会信用代码、营业执照注册号（15 位旧版工商注册号）、组织机构代码（带横线 / 不带横线）、居民身份证号码、手机号码与银行卡号共六类号码，支持 GB/T 2260 三级行政区划联动，校验位按 GB 32100 / GB 11643 / ISO 7064 / Luhn 计算；内置居民身份证件照生成（彩色 / 黑白、自动抠图、JPEG / PNG）与行政区划、银行 BIN、手机号段、民族代码四类数据联网更新，均可离线使用。号码生成与证件照为只读计算接口，按调用方限流（默认每分钟 60 次，超限返回 429）。数据联网更新与恢复内置数据属于写操作，仅限飞牛管理员账号：身份取自飞牛统一登录态（X-Trim 身份头，仅经飞牛网关转发时采信），未登录访问不建立会话、不下发写令牌，普通账号只读。桌面入口经飞牛统一网关（最低要求 fnOS 1.1.3100），端口 23180 仅供局域网直连且默认只读，仅在显式设置 ZJH_ALLOW_LOCAL_ADMIN=1 时启用本机管理员口令登录。算法内核 V3.2.5，源码抽取自 id-number-generator V3.2.5，桌面 Tkinter 界面由浏览器 Web 界面替代。默认端口:23180。所有号码均为随机虚构，仅供软件开发测试、系统联调与数据脱敏演示使用。
 platform                   = all
 source                     = thirdparty
-maintainer                 = w5456448820
-maintainer_url             = https://github.com/w5456448820/id-number-generator
-distributor                = w5456448820
-distributor_url            = https://github.com/w5456448820/id-number-generator
+maintainer                 = 545648820
+maintainer_url             = https://github.com/545648820/id-number-generator
+distributor                = 545648820
+distributor_url            = https://github.com/545648820/id-number-generator
 os_min_version             = 1.1.3100
 desktop_uidir              = ui
 desktop_applaunchname      = zjhsql.url
 service_port               = 23180
 checkport                  = true
 disable_authorization_path = false
-checksum                   = 79f108e4a5fb6ad7e4485ce67339a97d
+checksum                   = 17138208fb705a22494bf4948c59e084
 ctl_stop                   = true
 micro_app                  = true
