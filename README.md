@@ -21,7 +21,6 @@
 | HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | 已废弃，后续不在更新 | [README](HFish/README.md) |
 | HFish 蜜罐（轻量版） | `HFishLite` | 1.1.7 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
 
-- 应用源仓库（飞牛版本）：<https://github.com/w5456448820/FnDepot>。
 - 应用标识即 `appname`，需与安装包 `manifest` 中的 `appname` 完全一致（区分大小写）。
 - 应用详情（功能说明、版本历史、构建方法与校验值）见对应应用目录内的 `README.md`。
 
