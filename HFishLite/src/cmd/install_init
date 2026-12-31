@@ -208,32 +208,19 @@ main() {
 
     hfish_diag_begin "install_init.package"
 
-    if [ -n "${wizard_package_path:-}" ]; then
-        case "${wizard_package_path}" in
-            *..*) fail "本地安装包路径不允许包含 '..'：${wizard_package_path}" ;;
-            /*) : ;;
-            *) fail "本地安装包路径必须是绝对路径：${wizard_package_path}" ;;
-        esac
-        [ -f "${wizard_package_path}" ] || fail "向导指定的本地安装包不存在：${wizard_package_path}"
-        [ -r "${wizard_package_path}" ] || fail "向导指定的本地安装包不可读：${wizard_package_path}"
-        hfish_log "install_init will use local package: ${wizard_package_path}"
-        hfish_diag_end 0
-        printf '安装前检查通过；将从本地安装包安装：%s\n' "${wizard_package_path}"
-        return 0
-    fi
-
+    # 1.2.5：安装包只从内置官方源联网获取，向导不再提供版本号、下载前缀与本地离线包路径。
     local version base url
     version="$(hfish_resolve_version)" \
-        || fail "向导中的 HFish 版本号不合法：${wizard_hfish_version:-<空>}，请填写形如 3.3.6 的版本号。"
+        || fail "内置 HFish 版本号非法（应为形如 3.3.6 的三段数字），请反馈该问题。"
     base="$(hfish_resolve_base)" \
-        || fail "官方下载地址前缀不合法：${wizard_download_base:-<空>}，请填写 http(s) 开头的地址。"
+        || fail "内置官方下载地址前缀非法（应为 http(s) 开头），请反馈该问题。"
     url="${base}/$(hfish_package_name "${version}" "${arch}")"
     hfish_log "install_init probing ${url}"
     hfish_diag_end 0
 
     hfish_diag_begin "install_init.probe"
     if ! probe_remote "${url}"; then
-        fail "无法访问 HFish 安装包地址：${url}。请确认设备可访问外网（或在安装向导 wizard_package_path 指定已下载的官方安装包）后重试。"
+        fail "无法访问 HFish 安装包地址：${url}。请确认设备可访问 ${base}（检查 DNS、防火墙与外网连通性）后重试。"
     fi
     hfish_diag_end 0
 

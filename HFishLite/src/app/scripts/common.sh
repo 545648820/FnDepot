@@ -204,10 +204,10 @@ hfish_diag_env() {
         printf 'TRIM_SERVICE_PORT=%s -> web=%s api=%s\n' \
             "${TRIM_SERVICE_PORT:-<unset>}" "${HFISH_WEB_PORT}" "${HFISH_API_PORT}"
         printf 'HFISH_DATA_DIR=%s link=%s\n' "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}"
-        printf 'wizard: version=%s base=%s package_path=%s ipv6=%s bind=%s bind_custom=%s\n' \
-            "${wizard_hfish_version:-<empty>}" "${wizard_download_base:-<empty>}" \
-            "${wizard_package_path:-<empty>}" \
-            "${wizard_enable_ipv6:-<empty>}" "${wizard_bind_addr:-<empty>}" "${wizard_bind_custom:-<empty>}"
+        printf 'wizard: version=%s（固定） base=%s（固定） bind=%s bind_custom=%s\n' \
+            "$(hfish_resolve_version 2>/dev/null || printf 'invalid')" \
+            "$(hfish_resolve_base 2>/dev/null || printf 'invalid')" \
+            "${wizard_bind_addr:-<empty>}" "${wizard_bind_custom:-<empty>}"
         printf 'listen: expect_web=%s expect_api=%s families=%s bindv6only=%s ipv6_support=%s iface_ipv4=[%s]\n' \
             "$(hfish_web_listen_addr)" "$(hfish_api_listen_addr)" \
             "$(hfish_expect_families)" "$(hfish_bindv6only)" "$(hfish_ipv6_support)" \
@@ -344,8 +344,9 @@ hfish_detect_arch() {
 }
 
 hfish_resolve_version() {
-    local v="${wizard_hfish_version:-}"
-    [ -z "${v}" ] && v="${HFISH_DEFAULT_VERSION}"
+    # 1.2.5：版本号固定为内置值，安装/升级向导不再提供「HFish 版本号」输入项，
+    # 避免从任意版本下载安装包后以 root 执行（审核要求收敛下载源与可执行内容）。
+    local v="${HFISH_DEFAULT_VERSION}"
     case "${v}" in
         ""|*[!0-9.]*) return 1 ;;
     esac
@@ -353,8 +354,9 @@ hfish_resolve_version() {
 }
 
 hfish_resolve_base() {
-    local b="${wizard_download_base:-}"
-    [ -z "${b}" ] && b="${HFISH_DEFAULT_BASE}"
+    # 1.2.5：官方下载地址前缀固定为内置值，向导不再提供修改入口；
+    # 主源不可达时由 hfish_download_bases 自动回退官方备用源。
+    local b="${HFISH_DEFAULT_BASE}"
     b="${b%/}"
     case "${b}" in
         http://*|https://*) printf '%s' "${b}" ;;
@@ -630,23 +632,10 @@ hfish_wizard_flag_true() {
 # 是否启用 IPv6 监听：向导变量优先，其次安装状态，默认关闭（显式 IPv4）
 # 输出 1 或 0
 hfish_opt_ipv6() {
-    local raw="" st=""
-    # 1.1.9 起向导只提交勾选框（未勾选时可能为空串），字段只要被提交就以它为准，
-    # 与「该字段完全未提交」区分开，避免取消勾选后仍沿用状态文件里的旧值。
-    if [ -n "${wizard_enable_ipv6+x}" ]; then
-        raw="${wizard_enable_ipv6}"
-        if hfish_wizard_flag_true "${raw}"; then
-            printf '1'
-        else
-            printf '0'
-        fi
-        return 0
-    fi
-    st="$(hfish_state_get ipv6 2>/dev/null)"
-    case "${st}" in
-        true|True|TRUE|1|yes|on) printf '1' ;;
-        *) printf '0' ;;
-    esac
+    # 1.2.5：应用不再接管监听地址与 IPv6 绑定，安装向导与应用设置都不提供 IPv6 开关。
+    # 保留函数名是为了兼容历史调用点（启动自检、日志、诊断），恒返回 0 表示
+    # 「本应用不声明任何 IPv6 策略」，实际监听形态完全由 HFish 官方配置决定。
+    printf '0'
 }
 
 # 监听地址非法时保存具体原因（供错误提示直接复述，避免只报"地址非法"）
@@ -1278,53 +1267,6 @@ hfish_apply_listen_config() {
         fi
     else
         hfish_log "listen config applied: ipv6=off mode=ipv4(host-empty) web_addr=\"${web}\" api_addr=\"${api}\" note=host 留空时 Go 使用 IPv4 通配 0.0.0.0，内置节点上报地址按 https://127.0.0.1:${HFISH_API_PORT} 拼接"
-    fi
-    return 0
-}
-
-# ---------- 安装向导网络设置落盘（1.1.1） ----------
-# 1.1.9 起向导不再提供监听地址字段：wizard_bind_addr 固定按「自动（全部网卡）」处理，
-# wizard_bind_custom 恒为空；安装向导与应用设置只提交 wizard_enable_ipv6 勾选框，
-# 安装阶段由 hfish_install.sh 的 ensure_config 首次写入 config.toml；本函数在安装回调里再显式复核一次，
-# 把选择持久化到状态文件并按当前配置重写 web_addr / api_addr，保证「安装时设置 = 初始配置」。
-# 任何失败只记日志不阻断安装。
-# $1 = 调用场景（install/upgrade），仅用于日志。
-hfish_apply_wizard_network() {
-    local ctx="${1:-install}" ipv6="" bind="" why="" cfg="${HFISH_DATA_DIR}/config.toml" web_addr="" api_addr=""
-    # 三个字段都未被提交时才跳过（勾选框取消勾选时值为空串，仍需落盘）
-    if [ -z "${wizard_enable_ipv6+x}${wizard_bind_addr+x}${wizard_bind_custom+x}" ]; then
-        return 0
-    fi
-    ipv6="$(hfish_opt_ipv6)"
-    if ! bind="$(hfish_opt_bind)"; then
-        why="${HFISH_BIND_ERROR:-地址格式不合法}"
-        hfish_log "warn: ${ctx}: 向导监听地址不合法（'${wizard_bind_addr:-<空>}'：${why}），回退为「自动（全部网卡）」"
-        wizard_bind_addr="auto"
-        wizard_bind_custom=""
-        bind=""
-    elif [ -n "${bind}" ] && ! hfish_iface_has_addr "${bind}"; then
-        hfish_log "warn: ${ctx}: 向导监听地址 ${bind} 不在本机（可用：[$(hfish_iface_ipv4_list)]），回退为「自动（全部网卡）」"
-        wizard_bind_addr="auto"
-        wizard_bind_custom=""
-        bind=""
-    fi
-    hfish_state_set ipv6 "${ipv6}" || hfish_log "warn: ${ctx}: 写入监听策略（ipv6）失败"
-    hfish_state_set bind_addr "$([ -n "${bind}" ] && printf '%s' "${bind}" || printf '%s' "${HFISH_DEFAULT_BIND}")" \
-        || hfish_log "warn: ${ctx}: 写入监听策略（bind_addr）失败"
-    if [ ! -f "${cfg}" ]; then
-        hfish_log "${ctx}: config.toml 尚未生成，向导网络设置已记入状态（ipv6=${ipv6} bind=${bind}），首次生成配置时生效"
-        return 0
-    fi
-    if hfish_apply_listen_config; then
-        web_addr="$(hfish_web_listen_addr 2>/dev/null)"
-        api_addr="$(hfish_api_listen_addr 2>/dev/null)"
-        hfish_log "${ctx}: 向导网络设置已写入 ${cfg} ipv6=${ipv6} bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\""
-        printf '初始网络设置已按安装向导生效：IPv6 %s，监听地址 %s（web_addr = "%s"，api_addr = "%s"）。安装后可在「应用设置 → 网络监听」修改。\n' \
-            "$([ "${ipv6}" = "1" ] && printf '已开启' || printf '已关闭')" \
-            "$([ -n "${bind}" ] && printf '%s（仅该网卡）' "${bind}" || printf '自动（全部网卡）')" \
-            "${web_addr}" "${api_addr}"
-    else
-        hfish_log "warn: ${ctx}: 写入 ${cfg} 监听配置失败（数据目录权限？），安装继续，可在应用设置中重新保存监听设置"
     fi
     return 0
 }

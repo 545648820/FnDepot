@@ -108,7 +108,7 @@ fail() { hfish_fail "$1"; exit 1; }
 mkdir -p "${TRIM_PKGVAR}" 2>/dev/null || fail "无法创建应用数据目录 ${TRIM_PKGVAR}。"
 
 arch="$(hfish_detect_arch)" || fail "当前系统架构（$(uname -m 2>/dev/null)）不受支持。"
-version="$(hfish_resolve_version)" || fail "向导中的 HFish 版本号不合法：${wizard_hfish_version:-<空>}。"
+version="$(hfish_resolve_version)" || fail "内置 HFish 版本号非法（应为形如 3.3.6 的三段数字），请反馈该问题。"
 hfish_log "upgrade_init begin: arch=${arch} version=${version} current=$(hfish_installed_version 2>/dev/null || echo unknown)"
 printf '升级前检查通过；目标 HFish 版本 %s（%s）。\n' "${version}" "${arch}"
 exit 0

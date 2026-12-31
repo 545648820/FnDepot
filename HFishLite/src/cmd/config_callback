@@ -104,8 +104,10 @@ SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
 
 CFG="${HFISH_DATA_DIR}/config.toml"
 
-# 1) 解析并持久化监听策略（1.2.4 口径：应用设置不展示「运行设置」页，IPv6 仅由安装向导「启用 IPv6 监听」勾选框决定、默认关闭；监听地址固定「自动（全部网卡）」）
-ipv6="$(hfish_opt_ipv6)"
+# 1) 解析并持久化监听策略
+# 1.2.5 口径：应用不再接管监听地址与 IPv6 绑定，只按官方 config.init.toml 的写法
+# 写入 web_addr / api_addr（host 留空），实际监听形态完全由 HFish 官方配置决定。
+# 应用设置与安装向导都不再提供监听地址、IPv6 开关等网络选项。
 if ! bind="$(hfish_opt_bind)"; then
     # hfish_opt_bind 内部调用 hfish_validate_bind，失败原因放在 HFISH_BIND_ERROR
     why="${HFISH_BIND_ERROR:-地址格式不合法}"
@@ -122,7 +124,6 @@ if [ -n "${bind}" ] && ! hfish_iface_has_addr "${bind}"; then
     wizard_bind_custom=""
     bind=""
 fi
-hfish_state_set ipv6 "${ipv6}" || hfish_log "warn: 写入监听策略（ipv6）失败"
 # 状态文件沿用旧口径：空 host 的「自动」记为 0.0.0.0，指定网卡则记该 IPv4
 hfish_state_set bind_addr "$([ -n "${bind}" ] && printf '%s' "${bind}" || printf '%s' "${HFISH_DEFAULT_BIND}")" \
     || hfish_log "warn: 写入监听策略（bind_addr）失败"
@@ -142,38 +143,24 @@ for _pair in "web_addr=${web_addr}" "api_addr=${api_addr}"; do
 done
 
 if [ ! -f "${CFG}" ]; then
-    hfish_log "config_callback: 配置文件尚不存在，跳过（将在首次安装时生成）；已记录策略 ipv6=${ipv6} bind=${bind} expect_web=${web_addr} expect_api=${api_addr}"
+    hfish_log "config_callback: 配置文件尚不存在，跳过（将在首次安装时生成）；已记录策略 bind=${bind} expect_web=${web_addr} expect_api=${api_addr}"
     exit 0
 fi
 
 # 3) 立即按新策略重写 web_addr / api_addr
 if hfish_apply_listen_config; then
-    v6only="$(hfish_bindv6only)"
-    v6sup="$(hfish_ipv6_support)"
-    hfish_log "config_callback: 监听策略已生效 ipv6=${ipv6} bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\" bindv6only=${v6only} ipv6_support=${v6sup}"
+    hfish_log "config_callback: 监听配置已写入 bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\" note=应用不接管监听地址与 IPv6 绑定"
     # 清掉上一次启动留下的网卡回退标记，避免历史状态影响本次保存结果
     rm -f "${HFISH_BIND_FALLBACK_FILE}" 2>/dev/null || true
     # 历史兼容：1.1.9 起向导不再有「监听地址」字段，候选注入仅在该项仍存在时生效，
     # 否则直接跳过，不写任何候选、不影响保存结果。
     hfish_inject_bind_options "config" \
         || hfish_log "warn: 保存时网卡候选刷新未生效（1.1.9 起无「监听地址」字段，通常可忽略）"
-    printf '监听配置已更新：IPv6 %s，监听地址 %s，已写入 %s（web_addr = "%s"，api_addr = "%s"）。重启应用后生效。\n' \
-        "$([ "${ipv6}" = "1" ] && printf '已开启' || printf '已关闭')" \
-        "$([ -n "${bind}" ] && printf '%s（仅该网卡）' "${bind}" || printf '自动（全部网卡）')" \
+    printf '监听配置已写入 %s（web_addr = "%s"，api_addr = "%s"），重启应用后生效。\n' \
         "${CFG}" "${web_addr}" "${api_addr}"
+    printf '说明：本应用只负责安装、卸载、桌面图标与管理台跳转，不接管监听地址与 IPv6 绑定；监听形态由 HFish 官方配置决定，需要调整请直接修改 HFish 自身的 config.toml。\n'
     if [ -n "${bind}" ]; then
-        # 历史配置兼容分支：1.1.9 起 bind 恒为空，正常不会进入；进入时只记日志，不输出用户提示
-        hfish_log "config_callback: 按历史配置的监听网卡 ${bind} 生效，节点通信端口 ${HFISH_API_PORT} 保持 host 留空"
-    elif [ "${ipv6}" = "1" ]; then
-        printf '双栈说明：IPv6 开启时写入 host 留空的 ":端口"，由 HFish（Go 运行时）建立双栈监听，IPv4 与 IPv6 地址都可访问，这也是官方 config.init.toml 的写法。\n'
-        if [ "${v6only}" = "1" ]; then
-            printf '注意：本机内核 net.ipv6.bindv6only=1。空 host 写法仍由 Go 显式设置 IPV6_V6ONLY=0，可保持 IPv4+IPv6 双栈；不要手工把配置改成 "[::]:%s"，该写法在 bindv6only=1 下会只监听 IPv6，导致平台 IPv4 健康检查失败。若确需只开 IPv6，请在防火墙层限制，而不是改写监听地址。\n' "${HFISH_WEB_PORT}"
-        fi
-        if [ "${v6sup}" != "yes" ]; then
-            printf '注意：未检测到系统 IPv6 支持（/proc/net/if_inet6 不存在）。此时双栈监听会自动退化为仅 IPv4，IPv6 地址不可访问，请先在内核/网络设置中启用 IPv6。\n'
-        fi
-    else
-        printf '当前仅监听 IPv4：写入 host 留空的 ":端口"，由 Go 使用 IPv4 通配（0.0.0.0）监听，不对外开放 IPv6。如需 IPv6，请在安装向导勾选「启用 IPv6 监听」后重装应用（1.2.4 起应用设置不再提供该开关）。\n'
+        hfish_log "config_callback: 按历史配置的监听网卡 ${bind} 生效"
     fi
 else
     hfish_fail "写入 ${CFG} 监听配置失败，请检查数据目录权限。"
