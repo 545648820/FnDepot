@@ -10,8 +10,8 @@
 
 在 FnDepot 客户端（需 v0.0.7 或更高版本）中添加以下任一地址：
 
-- GitHub 仓库根地址：`https://github.com/w5456448820/FnDepot`
-- JSON 直链：`https://raw.githubusercontent.com/w5456448820/FnDepot/main/fnpack.json`
+- GitHub 仓库根地址：`https://github.com/545648820/FnDepot`
+- JSON 直链：`https://raw.githubusercontent.com/545648820/FnDepot/main/fnpack.json`
 
 ## 应用列表
 
