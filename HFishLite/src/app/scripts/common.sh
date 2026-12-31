@@ -3,8 +3,6 @@
 # 由 cmd/ 生命周期脚本与 app/scripts/ 下的脚本通过 source 引用，不直接执行。
 # 约定：本文件只定义变量与函数；失败信息统一写入 $TRIM_TEMP_LOGFILE（审核要求 G2/G5）。
 
-# 1.2.9 起「HFish 版本号」与「官方下载地址前缀」改为内置固定值，不再从安装向导读取：
-# 向导里已无对应输入项，用户无法改动，避免填错版本导致 404 或架构不匹配。
 HFISH_DEFAULT_VERSION="3.3.6"
 HFISH_DEFAULT_BASE="https://hfish.cn-bj.ufileos.com"
 # 备用下载源（1.0.4）：主源失败/返回非 200 时按顺序回退。置空即关闭该源。
@@ -66,17 +64,6 @@ HFISH_PORT_RAW="${TRIM_SERVICE_PORT:-4433}"
 HFISH_WEB_PORT="${HFISH_PORT_RAW%%,*}"
 HFISH_WEB_PORT="${HFISH_WEB_PORT:-4433}"
 HFISH_API_PORT="4434"
-
-# ---------- 管理台「回环 + 前置转发」（1.2.8） ----------
-# 对外端口 4433（HFISH_WEB_PORT）由前置转发进程绑 0.0.0.0，纯 IPv4 通配：
-#   任意网卡 IPv4 与 127.0.0.1 都可达，换 IP / DHCP 续租 / 多网卡 / 容器网桥都不受影响。
-# HFish 自身只绑 127.0.0.1:14433（HFISH_WEB_INNER_PORT）：config.toml 里既不写通配 host
-#   （HFish 会归一成空 host，Go 随即建 AF_INET6 双栈 socket，4433 就暴露 IPv6），
-#   也不写某块网卡的 IPv4（1.2.7 做法，换址后管理台不可达）。
-# 两个端口必须不同：Linux 上 0.0.0.0:p 与 127.0.0.1:p 无法共存，后绑者 EADDRINUSE。
-HFISH_WEB_INNER_PORT="${HFISH_WEB_INNER_PORT:-$((HFISH_WEB_PORT + 10000))}"
-HFISH_FORWARD_PID="${TRIM_PKGVAR}/forward.pid"
-HFISH_FORWARD_LOG="${TRIM_PKGVAR}/forward.log"
 
 # ---------- 日志与失败上报 ----------
 
@@ -217,12 +204,14 @@ hfish_diag_env() {
         printf 'TRIM_SERVICE_PORT=%s -> web=%s api=%s\n' \
             "${TRIM_SERVICE_PORT:-<unset>}" "${HFISH_WEB_PORT}" "${HFISH_API_PORT}"
         printf 'HFISH_DATA_DIR=%s link=%s\n' "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}"
-        printf 'wizard: version=%s（固定） base=%s（固定） bind=%s bind_custom=%s\n' \
-            "${HFISH_DEFAULT_VERSION}" "${HFISH_DEFAULT_BASE}" \
-            "${wizard_bind_addr:-<empty>}" "${wizard_bind_custom:-<empty>}"
-        printf 'listen: forward=%s hfish_web=%s expect_api=%s inner_port=%s iface_ipv4=[%s]\n' \
-            "$(hfish_web_forward_addr)" "$(hfish_web_listen_addr)" "$(hfish_api_listen_addr)" \
-            "${HFISH_WEB_INNER_PORT}" "$(hfish_iface_ipv4_list)"
+        printf 'wizard: version=%s base=%s package_path=%s ipv6=%s bind=%s bind_custom=%s\n' \
+            "${wizard_hfish_version:-<empty>}" "${wizard_download_base:-<empty>}" \
+            "${wizard_package_path:-<empty>}" \
+            "${wizard_enable_ipv6:-<empty>}" "${wizard_bind_addr:-<empty>}" "${wizard_bind_custom:-<empty>}"
+        printf 'listen: expect_web=%s expect_api=%s families=%s bindv6only=%s ipv6_support=%s iface_ipv4=[%s]\n' \
+            "$(hfish_web_listen_addr)" "$(hfish_api_listen_addr)" \
+            "$(hfish_expect_families)" "$(hfish_bindv6only)" "$(hfish_ipv6_support)" \
+            "$(hfish_iface_ipv4_list)"
         printf 'disk(%s): %s\n' "${TRIM_PKGVAR}" \
             "$(df -Pm "${TRIM_PKGVAR}" 2>/dev/null | awk 'NR==2 {print $4"MB free / "$2"MB total"}')"
     } >> "${HFISH_INSTALL_LOG}" 2>/dev/null || true
@@ -233,8 +222,7 @@ hfish_diag_commands() {
     local c path
     for c in id uname bash sh tar gzip sort df awk sed grep tr od ls cp mv chmod \
              curl wget sha256sum getcap setcap runuser su useradd groupadd crontab \
-             ss netstat mountpoint readlink pkill pgrep sqlite3 python3 python \
-             socat haproxy nc; do
+             ss netstat mountpoint readlink pkill pgrep sqlite3 python3 python; do
         if path="$(command -v "$c" 2>/dev/null)" && [ -n "${path}" ]; then
             printf '%s\n' "cmd ${c}=${path}"
         else
@@ -248,16 +236,16 @@ hfish_diag_ports() {
     local p state
     {
         printf 'ports(%s):\n' "${1:-snapshot}"
-        for p in "${HFISH_WEB_PORT}" "${HFISH_API_PORT}" "${HFISH_WEB_INNER_PORT}"; do
+        for p in "${HFISH_WEB_PORT}" "${HFISH_API_PORT}"; do
             if hfish_port_listening "${p}"; then state="LISTENING"; else state="free"; fi
             printf '  port %s = %s\n' "${p}" "${state}"
         done
         if command -v ss >/dev/null 2>&1; then
             printf '  ss -ltnp match:\n'
-            ss -ltnp 2>/dev/null | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT}|${HFISH_WEB_INNER_PORT})[[:space:]]" | sed 's/^/    /'
+            ss -ltnp 2>/dev/null | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT})[[:space:]]" | sed 's/^/    /'
         elif command -v netstat >/dev/null 2>&1; then
             printf '  netstat -ltnp match:\n'
-            netstat -ltnp 2>/dev/null | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT}|${HFISH_WEB_INNER_PORT})[[:space:]]" | sed 's/^/    /'
+            netstat -ltnp 2>/dev/null | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT})[[:space:]]" | sed 's/^/    /'
         else
             printf '  ss/netstat 均不可用，无法列出监听进程\n'
         fi
@@ -356,8 +344,8 @@ hfish_detect_arch() {
 }
 
 hfish_resolve_version() {
-    # 1.2.9：固定为内置版本号，安装向导不再提供「HFish 版本号」输入项。
-    local v="${HFISH_DEFAULT_VERSION}"
+    local v="${wizard_hfish_version:-}"
+    [ -z "${v}" ] && v="${HFISH_DEFAULT_VERSION}"
     case "${v}" in
         ""|*[!0-9.]*) return 1 ;;
     esac
@@ -365,9 +353,8 @@ hfish_resolve_version() {
 }
 
 hfish_resolve_base() {
-    # 1.2.9：固定为内置官方下载地址前缀，安装向导不再提供「官方下载地址前缀」输入项；
-    # 主源不可达时由 hfish_download_bases 自动回退备用源。
-    local b="${HFISH_DEFAULT_BASE}"
+    local b="${wizard_download_base:-}"
+    [ -z "${b}" ] && b="${HFISH_DEFAULT_BASE}"
     b="${b%/}"
     case "${b}" in
         http://*|https://*) printf '%s' "${b}" ;;
@@ -643,8 +630,23 @@ hfish_wizard_flag_true() {
 # 是否启用 IPv6 监听：向导变量优先，其次安装状态，默认关闭（显式 IPv4）
 # 输出 1 或 0
 hfish_opt_ipv6() {
-    # 1.2.6 起应用只监听 IPv4，IPv6 能力整体移除；保留函数名供历史调用点使用，恒返回 0
-    printf '0'
+    local raw="" st=""
+    # 1.1.9 起向导只提交勾选框（未勾选时可能为空串），字段只要被提交就以它为准，
+    # 与「该字段完全未提交」区分开，避免取消勾选后仍沿用状态文件里的旧值。
+    if [ -n "${wizard_enable_ipv6+x}" ]; then
+        raw="${wizard_enable_ipv6}"
+        if hfish_wizard_flag_true "${raw}"; then
+            printf '1'
+        else
+            printf '0'
+        fi
+        return 0
+    fi
+    st="$(hfish_state_get ipv6 2>/dev/null)"
+    case "${st}" in
+        true|True|TRUE|1|yes|on) printf '1' ;;
+        *) printf '0' ;;
+    esac
 }
 
 # 监听地址非法时保存具体原因（供错误提示直接复述，避免只报"地址非法"）
@@ -774,15 +776,17 @@ hfish_opt_bind() {
 # post client data err: dial tcp: lookup 127.0.10.0.0.0: no such host），控制台因此长期显示
 # 内置节点离线，且重启不会自愈。
 #
-# 监听口径（1.2.8）：应用只监听 IPv4，不提供也不写入任何 IPv6 监听形态。
-#   - web_addr：固定回环 "127.0.0.1:14433"（HFISH_WEB_INNER_PORT）；对外 4433 由包内
-#     python 前置转发进程绑 "0.0.0.0:4433" 提供，ss 上只出现 IPv4 通配与 IPv4 回环；
-#   - api_addr：本机默认路由网卡的 IPv4 "<IP>:4434"（不能写 "0.0.0.0:4434"，HFish 用
-#     "https://127.0.0.1" + api_addr 拼内置节点上报地址，会拼出 "https://127.0.10.0.0.0:4434"
-#     导致内置节点长期离线；1.0.8 设备实证、1.2.5 回归复现）；
-#   - 取不到本机 IPv4 时 api_addr 回退 "0.0.0.0:端口"，并由内置节点自愈段把
-#     clients.server_addr 固定为 "https://本机IPv4:端口"。
-# 安装向导与应用设置不再提供监听地址与网络选项，恒按上述自动策略生成。
+# 结论：api_addr 恒写 host 留空的 ":端口"，与 IPv6 开关状态无关，
+# 与 HFish 官方 config.init.toml（web_addr = ":4433"）完全一致：
+#   - IPv6 关闭（默认）：Go 对空 host 使用 IPv4 通配 0.0.0.0，只监听 IPv4，不隐式带出公网 IPv6；
+#   - IPv6 开启：Go 显式设置 IPV6_V6ONLY=0，单 socket 同时接受 IPv4/IPv6；
+#   - 内核无 IPv6：Go 自动回落 IPv4 通配，IPv4 仍可访问。
+#
+# 监听地址：1.1.9 起安装向导与应用设置的「监听地址」字段已整体移除，恒为「自动（全部网卡）」，
+# web_addr 固定写 host 留空。下面的 hfish_opt_bind / hfish_validate_bind 与「指定网卡」分支
+# 仅用于兼容历史配置与自愈链路，正常提交不会进入指定网卡形态。
+# api_addr 必须保持 host 留空：一旦写成具体 IP，HFish 拼出的内置节点上报地址会变成
+# "https://127.0.1" + 具体IP 这类无法解析的主机，内置节点永久离线。
 hfish_listen_addr() {
     local port="${1:-}"
     case "${port}" in
@@ -807,158 +811,21 @@ hfish_refresh_bind_host() {
     return 1
 }
 
-# IPv4 通配写法：应用只监听 IPv4，必须显式绑定 0.0.0.0，空 host 会形成双栈监听
-# $1 = 端口
-hfish_ipv4_wildcard_addr() {
-    printf '0.0.0.0:%s' "${1:-}"
-}
-
-# 管理台对外监听地址：前置转发进程绑定的地址（显式 IPv4 通配）
-hfish_web_forward_addr() {
-    hfish_ipv4_wildcard_addr "${HFISH_WEB_PORT}"
-}
-
-# 管理台 web_addr 的最终写入值：固定 127.0.0.1 + 内部端口（1.2.8）
-# 为什么不写通配：HFish 把通配 host 归一成空 host（server.log 记为 "[:4433]"），
-#   Go 用 ":端口" 建 AF_INET6 双栈 socket，4433 仍会暴露 IPv6。
-# 为什么不写网卡 IPv4（1.2.7 做法）：换 IP / DHCP 续租 / 多网卡 / 容器网桥 /
-#   平台从其它地址探测时管理台都不可达，属于硬伤。
-# 回环 + 前置转发同时满足「只监听 IPv4」与「全部 IPv4 地址可达」。
+# 管理台 web_addr 的最终写入值：绑定了具体网卡则为 "IP:端口"，自动则为 ":端口"
 hfish_web_listen_addr() {
-    printf '127.0.0.1:%s' "${HFISH_WEB_INNER_PORT}"
+    local host=""
+    hfish_refresh_bind_host >/dev/null 2>&1 || true
+    host="${HFISH_BIND_HOST:-}"
+    case "${host}" in
+        '') hfish_listen_addr "${HFISH_WEB_PORT}" ;;
+        *[!0-9.]*) return 1 ;;
+        *) printf '%s:%s' "${host}" "${HFISH_WEB_PORT}" ;;
+    esac
 }
 
-# ---------- 前置转发进程管理（1.2.8） ----------
-# 设备实证（fnOS 1.2.1202 / x86）：系统没有 socat / haproxy / busybox，
-# 常驻 python3 与 python3.12，因此转发层用 python3 实现，不引入额外依赖。
-
-# python3 解释器
-hfish_python_bin() {
-    local c
-    for c in python3 python3.12 python; do
-        if command -v "${c}" >/dev/null 2>&1; then
-            printf '%s' "${c}"
-            return 0
-        fi
-    done
-    return 1
-}
-
-# 转发脚本路径：应用部署目录下的 scripts
-hfish_forward_script() {
-    local d=""
-    if [ -n "${TRIM_APPDEST:-}" ] && [ -f "${TRIM_APPDEST}/scripts/hfish_forward.py" ]; then
-        d="${TRIM_APPDEST}/scripts"
-    elif [ -n "${SCRIPT_DIR:-}" ] && [ -f "${SCRIPT_DIR}/hfish_forward.py" ]; then
-        d="${SCRIPT_DIR}"
-    fi
-    [ -n "${d}" ] || return 1
-    printf '%s/hfish_forward.py' "${d}"
-}
-
-# 转发进程是否在跑：以 pid 文件为准（python 自己写入），避免误杀同名 python 进程
-hfish_forward_pid() {
-    local pid=""
-    pid="$(tr -d ' \r\n' < "${HFISH_FORWARD_PID}" 2>/dev/null)"
-    [ -n "${pid}" ] || return 1
-    hfish_is_pid_alive "${pid}" || return 1
-    printf '%s' "${pid}"
-}
-
-hfish_forward_stop() {
-    local pid="" i=0
-    pid="$(hfish_forward_pid)" || pid=""
-    if [ -z "${pid}" ]; then
-        rm -f "${HFISH_FORWARD_PID}" 2>/dev/null || true
-        return 0
-    fi
-    kill -TERM "${pid}" 2>/dev/null || true
-    while [ "${i}" -lt 10 ]; do
-        hfish_is_pid_alive "${pid}" || break
-        sleep 1
-        i=$((i + 1))
-    done
-    if hfish_is_pid_alive "${pid}"; then
-        kill -KILL "${pid}" 2>/dev/null || true
-        hfish_log "forward: KILL ${pid}"
-    fi
-    rm -f "${HFISH_FORWARD_PID}" 2>/dev/null || true
-    hfish_log "forward: stopped pid=${pid}"
-    return 0
-}
-
-# 拉起前置转发。$1 = 运行用户（与 HFish 同一低权限用户，不额外提权）
-# 成功返回 0；缺 python3 / 缺脚本 / 端口占用导致 pid 未出现时返回 1，由调用方回滚
-hfish_forward_start() {
-    local user="${1:-}" py="" script="" i=0
-    if ! py="$(hfish_python_bin)"; then
-        hfish_log "forward: ERROR 未找到 python3（且系统无 socat/haproxy），无法提供对外管理台入口"
-        return 1
-    fi
-    if ! script="$(hfish_forward_script)"; then
-        hfish_log "forward: ERROR 部署目录缺少 hfish_forward.py，无法提供对外管理台入口"
-        return 1
-    fi
-    hfish_forward_stop >/dev/null 2>&1 || true
-    hfish_log "forward: start listen=$(hfish_web_forward_addr) target=127.0.0.1:${HFISH_WEB_INNER_PORT} python=${py} script=${script} user=${user:-当前用户}"
-    if [ -n "${user}" ] && [ "$(id -u 2>/dev/null)" = "0" ] && command -v runuser >/dev/null 2>&1; then
-        setsid runuser -u "${user}" -- "${py}" "${script}" \
-            --listen "$(hfish_web_forward_addr)" \
-            --target "127.0.0.1:${HFISH_WEB_INNER_PORT}" \
-            --pid-file "${HFISH_FORWARD_PID}" \
-            >>"${HFISH_FORWARD_LOG}" 2>&1 &
-    else
-        setsid "${py}" "${script}" \
-            --listen "$(hfish_web_forward_addr)" \
-            --target "127.0.0.1:${HFISH_WEB_INNER_PORT}" \
-            --pid-file "${HFISH_FORWARD_PID}" \
-            >>"${HFISH_FORWARD_LOG}" 2>&1 &
-    fi
-    while [ "${i}" -lt 15 ]; do
-        if hfish_forward_pid >/dev/null 2>&1; then
-            hfish_log "forward: ready pid=$(hfish_forward_pid)"
-            return 0
-        fi
-        sleep 1
-        i=$((i + 1))
-    done
-    hfish_log "forward: ERROR 15 秒内未拿到转发进程 pid（端口可能被占用），日志尾部：$(tail -n 5 "${HFISH_FORWARD_LOG}" 2>/dev/null | tr '\n' ' ')"
-    return 1
-}
-
-# 节点通信 api_addr：始终绑本机默认路由网卡的 IPv4（仅 IPv4，且 HFish 拼出的上报地址可解析）；
-# 取不到本机 IPv4 → 回退 "0.0.0.0:端口"，由内置节点自愈段纠正 clients.server_addr
+# 节点通信 api_addr 的最终写入值：恒为 host 留空的 ":端口"（不受网卡选择与 IPv6 开关影响）
 hfish_api_listen_addr() {
-    local ip=""
-    if ip="$(hfish_primary_ipv4)"; then
-        printf '%s:%s' "${ip}" "${HFISH_API_PORT}"
-        return 0
-    fi
-    hfish_ipv4_wildcard_addr "${HFISH_API_PORT}"
-}
-
-# 本机默认路由网卡的 IPv4（api_addr 用它，避免 "0.0.0.0" 污染内置节点上报地址）
-# 取不到时返回 1，由调用方回退 IPv4 通配
-hfish_primary_ipv4() {
-    local ip=""
-    if command -v ip >/dev/null 2>&1; then
-        ip="$(ip -4 route get 1.1.1.1 2>/dev/null \
-            | awk '{ for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit } }')"
-        if [ -z "${ip}" ]; then
-            ip="$(ip -4 route show default 2>/dev/null \
-                | awk '{ for (i = 1; i <= NF; i++) if ($i == "src") { print $(i + 1); exit } }')"
-        fi
-    fi
-    case "${ip}" in
-        ''|0.0.0.0|127.*|*[!0-9.]*) ip="" ;;
-    esac
-    if [ -z "${ip}" ]; then
-        ip="$(hfish_iface_ipv4_list 2>/dev/null | tr ' ' '\n' | head -n 1)"
-    fi
-    case "${ip}" in
-        ''|*[!0-9.]*) return 1 ;;
-    esac
-    printf '%s' "${ip}"
+    hfish_listen_addr "${HFISH_API_PORT}"
 }
 
 # 本机所有 IPv4 地址（不含 127.0.0.1 / 0.0.0.0，一行一个），用于「指定网卡」校验与提示
@@ -1136,7 +1003,7 @@ EOF
 # 背景：用户可能把监听地址锁定到某块网卡（如 192.168.1.10），此后网卡换址（DHCP 重租、
 # 网卡下线、迁移机器）会让 web_addr 指向一个本机不存在的地址，Go 的 net.Listen 直接报
 # "cannot assign requested address"，管理台彻底不可达 —— 这是比"暴露面变大"更严重的问题。
-# 因此这里以「可用性优先」：一旦发现所选地址不在本机，自动清理为回环监听，
+# 因此这里以「可用性优先」：一旦发现所选地址不在本机，自动回退为「自动（全部网卡）」，
 # 清空向导与状态文件中的地址，并写明确日志，保证管理台始终能起来。
 # 触发回退返回 0（stdout 输出被丢弃的旧地址）；无需回退返回 1。
 hfish_heal_bind_addr() {
@@ -1157,39 +1024,58 @@ hfish_heal_bind_addr() {
     # 仅改本进程变量与状态文件不足以压住它，hfish_opt_bind 会用这个标记把同一旧地址继续按自动处理。
     printf '%s\n' "${prev}" > "${HFISH_BIND_FALLBACK_FILE}" 2>/dev/null \
         || hfish_log "warn: bind heal: 写入 ${HFISH_BIND_FALLBACK_FILE} 失败，若平台重新注入旧地址可能触发再次回退"
-    hfish_log "bind heal[${tag}]: 所选监听网卡地址 ${prev} 当前不在本机（当前可用网卡 IPv4：[${list}]），已自动回退为回环监听，管理台 web_addr 固定为 $(hfish_web_listen_addr)，对外 ${HFISH_WEB_PORT} 由前置转发进程绑 0.0.0.0 提供。1.2.8 起监听地址恒为回环，无需也无法在应用设置里重新选择。"
+    hfish_log "bind heal[${tag}]: 所选监听网卡地址 ${prev} 当前不在本机（当前可用网卡 IPv4：[${list}]），已自动回退为「自动（全部网卡）」，管理台改为在全部网卡上监听，端口仍为 ${HFISH_WEB_PORT}。1.1.9 起监听地址固定「自动（全部网卡）」，无需也无法在应用设置里重新选择。"
     printf '%s' "${prev}"
     return 0
 }
 
 # 当前策略期望的监听协议族
-#   应用只监听 IPv4，期望协议族恒为 "v4"（1.2.6 移除 IPv6 能力后不再存在双栈形态）。
+#   a) 绑定了具体网卡（host 非空）：只可能监听该 IPv4 → "v4"（不再要求 IPv6，避免误判启动失败）；
+#   b) 自动（host 留空）：开启 IPv6 且内核支持 → "v4 v6"，否则 "v4"。
+# 说明：内核没有 IPv6（/proc/net/if_inet6 缺失）时，空 host 的 ":port" 会被 Go 自动退化为
+# IPv4 通配，此时要求 IPv6 必须可用属于自相矛盾的判据，会让本来正常的启动被判失败，
 # 因此这里按实际内核能力收敛期望值。
 hfish_expect_families() {
-    printf 'v4'
+    hfish_refresh_bind_host >/dev/null 2>&1 || true
+    if [ -n "${HFISH_BIND_HOST:-}" ]; then
+        printf 'v4'
+        return 0
+    fi
+    if [ "$(hfish_opt_ipv6)" = "1" ] && [ "$(hfish_ipv6_support)" = "yes" ]; then
+        printf 'v4 v6'
+    else
+        printf 'v4'
+    fi
 }
 
-# 历史兼容占位函数：应用只监听 IPv4，不再读取任何内核开关（0=允许，1=只收 IPv6）
-# 恒返回 na，仅用于历史调用点的日志占位，
+# 内核是否允许同一个 IPv6 socket 同时接受 IPv4 连接（0=允许，1=只收 IPv6）
+# 仅用于诊断：本应用写入空 host 的 ":port"，Go 运行时会显式设置 IPV6_V6ONLY=0，
 # 不受该 sysctl 影响；把实际值写进日志便于用户核对平台探测结果。
 hfish_bindv6only() {
-    # 应用只监听 IPv4，该值仅用于兼容历史调用点的日志占位
-    printf 'na'
+    local v=""
+    if [ -r /proc/sys/net/ipv6/bindv6only ]; then
+        v="$(tr -d ' \r\n' < /proc/sys/net/ipv6/bindv6only 2>/dev/null)"
+    fi
+    case "${v}" in
+        0|1) printf '%s' "${v}" ;;
+        *) printf 'unknown' ;;
+    esac
 }
 
-# 历史兼容占位函数：应用只监听 IPv4，不再探测内核能力
+# 内核是否具备 IPv6 能力（无 /proc/net/if_inet6 说明 IPv6 被关闭或未编译进内核）
 hfish_ipv6_support() {
-    # 应用只监听 IPv4，不再探测内核 IPv6 能力
-    printf 'no'
+    if [ -f /proc/net/if_inet6 ]; then
+        printf 'yes'
+    else
+        printf 'no'
+    fi
 }
 
 # 校验 config.toml 中的监听地址是否合法（1.0.8 收紧，1.0.9 放开管理台）
 # $1 = 地址值；$2 = 键名（web_addr / api_addr，缺省按 web_addr 处理）
 #   api_addr：唯一合法写法是 host 留空的 ":端口"（HFish 用 "https://127.0.0.1"+api_addr 拼内置节点
 #             上报地址，任何非空 host 都会被拼成无法解析的主机，内置节点永久离线）；
-#   web_addr：1.2.8 起固定为回环 "127.0.0.1:14433"（前置转发对外），回环地址由
-#             hfish_iface_has_addr 直接视为存在；同时仍接受主机留空的 ":端口" 与其它
-#             本机网卡 IPv4 的 "IP:端口"，用于兜底历史配置。
+#   web_addr：允许 host 留空的 ":端口"，也允许本机网卡 IPv4 的 "IP:端口"（1.0.9 引入；1.1.9 起向导不再提供选择，实际恒为 host 留空）。
 # "0.0.0.0:4433"、"[::]:4433"、":::4433" 一律拒绝。
 # 失败时 stdout 输出原因，返回 1
 hfish_validate_listen_addr() {
@@ -1199,16 +1085,18 @@ hfish_validate_listen_addr() {
             printf '监听地址为空'
             return 1
             ;;
-        *'['*|*']'*)
-            printf '不支持带方括号的地址（应用只监听 IPv4，只接受 "IP:端口" 或 ":端口"）'
-            return 1
-            ;;
         :*)
             host=""
             port="${v#:}"
             ;;
+        \[*\]:*)
+            host="${v#\[}"
+            host="${host%%\]*}"
+            port="${v##*\]:}"
+            ;;
         *:*:*)
-            printf '冒号过多（只接受 IPv4 的 "IP:端口" 或 ":端口"）'
+            # 例如 ":::4433"、"::1:4433"：多余的冒号，Go 会直接拒绝
+            printf '冒号过多（IPv6 通配必须写成 ":端口"，指定地址必须写成 "[::1]:端口"）'
             return 1
             ;;
         *:*)
@@ -1216,7 +1104,7 @@ hfish_validate_listen_addr() {
             port="${v##*:}"
             ;;
         *)
-            printf '缺少端口（应形如 "0.0.0.0:4433"）'
+            printf '缺少端口（应形如 ":4433" 或 "0.0.0.0:4433"）'
             return 1
             ;;
     esac
@@ -1231,24 +1119,20 @@ hfish_validate_listen_addr() {
         return 1
     }
     [ -z "${host}" ] && return 0
-    if [ "${host}" = "0.0.0.0" ]; then
-        return 0
-    fi
+    # api_addr 的 host 必须为空：HFish 3.3.6 用 "https://127.0.0.1" + api_addr 拼内置节点上报地址，
+    # host 非空会被拼成 "https://127.0.10.0.0.0:4434" 这类无法解析的主机，内置节点永久离线。
     if [ "${key}" = "api_addr" ]; then
-        if ! hfish_is_ipv4 "${host}"; then
-            printf 'host 只接受留空的 ":%s"、IPv4 通配 "0.0.0.0:%s" 或本机网卡 IPv4；当前 "%s"' \
-                "${port}" "${port}" "${v}"
-            return 1
-        fi
-        if ! hfish_iface_has_addr "${host}"; then
-            printf '本机不存在网卡地址 "%s"（当前可用：%s），api_addr 必须指向本机 IPv4' \
-                "${host}" "$(hfish_iface_ipv4_list)"
-            return 1
-        fi
-        return 0
+        printf 'host 必须留空，只接受 ":%s"；当前 "%s" 会被 HFish 拼成无法解析的上报地址并导致内置节点离线' \
+            "${port}" "${v}"
+        return 1
     fi
+    # web_addr 允许绑定具体网卡（1.0.9）：只接受 IPv4 字面量，且必须真实存在于本机网卡
     if ! hfish_is_ipv4 "${host}"; then
         printf 'host 只接受本机网卡的 IPv4 地址（如 192.168.1.10），当前 "%s"' "${host}"
+        return 1
+    fi
+    if [ "${host}" = "0.0.0.0" ]; then
+        printf '全部网卡请写成 host 留空的 ":%s"，不要写 "0.0.0.0:%s"' "${port}" "${port}"
         return 1
     fi
     if ! hfish_iface_has_addr "${host}"; then
@@ -1295,20 +1179,26 @@ hfish_port_connect() {
 
 # 端口实际可用的协议族，输出形如 "v4 v6" / "v4" / "v6"，都不通时输出空
 # 说明：ss 只反映绑定地址，双栈 socket 只显示 [::]；bindv6only=1 时 [::] 又可能只收
-# 因此除读 ss 外，再用回环 IPv4 实际连一次来校正，避免误判。
+# IPv6。因此除读 ss 外，再用回环 IPv4/IPv6 各实际连一次来校正，避免误判。
 hfish_listen_families() {
-    local p="$1" addrs="" a="" v4=0 out=""
+    local p="$1" addrs="" a="" v4=0 v6=0 out=""
     addrs="$(hfish_listen_snapshot "${p}")"
     for a in ${addrs}; do
         case "${a}" in
-            *:*) ;;
+            *:*) v6=1 ;;
             *) v4=1 ;;
         esac
     done
     if [ "${v4}" = "0" ] && hfish_port_connect 127.0.0.1 "${p}"; then
         v4=1
     fi
+    # 不同 bash 版本对 IPv6 字面量写法支持不一（4.x 需要 [::1]，5.x 两种都认），
+    # 两种都试一遍，避免把"能连上"误判成"没监听 IPv6"
+    if [ "${v6}" = "0" ] && { hfish_port_connect ::1 "${p}" || hfish_port_connect "[::1]" "${p}"; }; then
+        v6=1
+    fi
     [ "${v4}" = "1" ] && out="v4"
+    [ "${v6}" = "1" ] && out="${out:+${out} }v6"
     printf '%s' "${out}"
 }
 
@@ -1317,7 +1207,7 @@ hfish_listen_families() {
 hfish_dump_listen_diag() {
     local tag="${1:-listen}" cfg="${HFISH_DATA_DIR}/config.toml" bind_now="" line="" family="" i=0
     bind_now="$(hfish_opt_bind 2>/dev/null)" || bind_now="非法(${HFISH_BIND_ERROR:-unknown})"
-    hfish_log "listen diag[${tag}]: listen_mode=ipv4-only bind=${bind_now}"
+    hfish_log "listen diag[${tag}]: ipv6_switch=$(hfish_opt_ipv6) bind=${bind_now} bindv6only=$(hfish_bindv6only) ipv6_support=$(hfish_ipv6_support)"
     hfish_log "listen diag[${tag}]: expect web=$(hfish_web_listen_addr) api=$(hfish_api_listen_addr) families=[$(hfish_expect_families)] iface_ipv4=[$(hfish_iface_ipv4_list)]"
     for i in "${HFISH_WEB_PORT}" "${HFISH_API_PORT}"; do
         family="$(hfish_listen_families "${i}")"
@@ -1361,38 +1251,80 @@ hfish_set_toml_port() {
     hfish_set_toml_addr "$1" "$2" "$3"
 }
 
-# 把 web_addr / api_addr 按当前监听网卡一次性写入配置（只写 IPv4）
-# 1.2.8 起 web_addr 恒为回环 "127.0.0.1:${HFISH_WEB_INNER_PORT}"（对外 4433 由前置转发提供）；
-#       历史状态里的网卡 IPv4 已被忽略，兼容分支只保留解析与自愈，不再影响落盘值。
-#       api_addr 恒为本机默认路由网卡 IPv4 的 "<IP>:端口"（保证内置节点上报地址可解析）。
+# 把 web_addr / api_addr 按当前监听网卡与 IPv6 策略一次性写入配置
+# 1.1.9 起监听地址恒为「自动（全部网卡）」，web_addr 固定 host 留空；仅当历史状态里
+#       仍记录着某块网卡 IPv4 时才跟随该值（兼容分支）。
+#       api_addr 恒为 host 留空的 ":端口"（保证内置节点上报地址可解析）。
 hfish_apply_listen_config() {
-    local cfg="${HFISH_DATA_DIR}/config.toml" web="" api=""
+    local cfg="${HFISH_DATA_DIR}/config.toml" web="" api="" ipv6="" v6only="" host=""
     [ -f "${cfg}" ] || return 1
+    ipv6="$(hfish_opt_ipv6)"
+    hfish_refresh_bind_host >/dev/null 2>&1 || true
+    host="${HFISH_BIND_HOST:-}"
     web="$(hfish_web_listen_addr)" || return 1
     api="$(hfish_api_listen_addr)" || return 1
     hfish_set_toml_addr "${cfg}" "web_addr" "${web}" || return 1
     hfish_set_toml_addr "${cfg}" "api_addr" "${api}" || return 1
-    hfish_log "listen config applied: mode=ipv4-only web_addr=\"${web}\" api_addr=\"${api}\" forward=$(hfish_web_forward_addr) expected_server_addr=$(hfish_node_expected_server_addr) note=管理台 HFish 只绑回环 127.0.0.1:${HFISH_WEB_INNER_PORT}，对外 ${HFISH_WEB_PORT} 由前置转发进程绑 0.0.0.0 提供（纯 IPv4 通配、任意 IPv4 地址可达）；api_addr 绑本机网卡 IPv4，使内置节点上报地址可解析"
+    if [ -n "${host}" ]; then
+        hfish_log "listen config applied: bind=iface(${host}) web_addr=\"${web}\" api_addr=\"${api}\" ipv6=${ipv6} note=管理台仅在 ${host} 上监听；节点通信 ${api} 保持 host 留空以保证内置节点上报地址 https://127.0.0.1:${HFISH_API_PORT} 可解析"
+        [ "${ipv6}" = "1" ] && hfish_log "listen note: 已指定监听网卡 ${host}，管理台只在该 IPv4 地址上监听，IPv6 开关不影响管理台的监听范围；节点通信端口 ${HFISH_API_PORT} 仍按双栈策略监听。"
+        return 0
+    fi
+    if [ "${ipv6}" = "1" ]; then
+        v6only="$(hfish_bindv6only)"
+        hfish_log "listen config applied: ipv6=on mode=dual-stack(host-empty) web_addr=\"${web}\" api_addr=\"${api}\" bindv6only=${v6only} ipv6_support=$(hfish_ipv6_support)"
+        if [ "${v6only}" = "1" ]; then
+            hfish_log "listen note: 内核 net.ipv6.bindv6only=1；写入的是空 host 的 \"${web}\"，Go 运行时会显式把 IPV6_V6ONLY 置 0 建立双栈监听，IPv4 与 IPv6 均可访问。若只想让管理台在单块网卡上暴露，请在应用设置里把监听地址选为该网卡。"
+        fi
+    else
+        hfish_log "listen config applied: ipv6=off mode=ipv4(host-empty) web_addr=\"${web}\" api_addr=\"${api}\" note=host 留空时 Go 使用 IPv4 通配 0.0.0.0，内置节点上报地址按 https://127.0.0.1:${HFISH_API_PORT} 拼接"
+    fi
     return 0
 }
 
 # ---------- 安装向导网络设置落盘（1.1.1） ----------
-# 1.2.8 起向导不再提供监听地址字段：wizard_bind_addr 仅为兼容历史配置而解析，落盘值固定为
-# 回环；wizard_bind_custom 恒为空；安装向导与应用设置不提交任何网络开关，
+# 1.1.9 起向导不再提供监听地址字段：wizard_bind_addr 固定按「自动（全部网卡）」处理，
+# wizard_bind_custom 恒为空；安装向导与应用设置只提交 wizard_enable_ipv6 勾选框，
 # 安装阶段由 hfish_install.sh 的 ensure_config 首次写入 config.toml；本函数在安装回调里再显式复核一次，
 # 把选择持久化到状态文件并按当前配置重写 web_addr / api_addr，保证「安装时设置 = 初始配置」。
 # 任何失败只记日志不阻断安装。
 # $1 = 调用场景（install/upgrade），仅用于日志。
 hfish_apply_wizard_network() {
-    local ctx="${1:-install}" cfg="${HFISH_DATA_DIR}/config.toml"
+    local ctx="${1:-install}" ipv6="" bind="" why="" cfg="${HFISH_DATA_DIR}/config.toml" web_addr="" api_addr=""
+    # 三个字段都未被提交时才跳过（勾选框取消勾选时值为空串，仍需落盘）
+    if [ -z "${wizard_enable_ipv6+x}${wizard_bind_addr+x}${wizard_bind_custom+x}" ]; then
+        return 0
+    fi
+    ipv6="$(hfish_opt_ipv6)"
+    if ! bind="$(hfish_opt_bind)"; then
+        why="${HFISH_BIND_ERROR:-地址格式不合法}"
+        hfish_log "warn: ${ctx}: 向导监听地址不合法（'${wizard_bind_addr:-<空>}'：${why}），回退为「自动（全部网卡）」"
+        wizard_bind_addr="auto"
+        wizard_bind_custom=""
+        bind=""
+    elif [ -n "${bind}" ] && ! hfish_iface_has_addr "${bind}"; then
+        hfish_log "warn: ${ctx}: 向导监听地址 ${bind} 不在本机（可用：[$(hfish_iface_ipv4_list)]），回退为「自动（全部网卡）」"
+        wizard_bind_addr="auto"
+        wizard_bind_custom=""
+        bind=""
+    fi
+    hfish_state_set ipv6 "${ipv6}" || hfish_log "warn: ${ctx}: 写入监听策略（ipv6）失败"
+    hfish_state_set bind_addr "$([ -n "${bind}" ] && printf '%s' "${bind}" || printf '%s' "${HFISH_DEFAULT_BIND}")" \
+        || hfish_log "warn: ${ctx}: 写入监听策略（bind_addr）失败"
     if [ ! -f "${cfg}" ]; then
-        hfish_log "${ctx}: config.toml 尚未生成，跳过监听配置复核"
+        hfish_log "${ctx}: config.toml 尚未生成，向导网络设置已记入状态（ipv6=${ipv6} bind=${bind}），首次生成配置时生效"
         return 0
     fi
     if hfish_apply_listen_config; then
-        hfish_log "${ctx}: 监听配置已复核并写入 ${cfg}"
+        web_addr="$(hfish_web_listen_addr 2>/dev/null)"
+        api_addr="$(hfish_api_listen_addr 2>/dev/null)"
+        hfish_log "${ctx}: 向导网络设置已写入 ${cfg} ipv6=${ipv6} bind=${bind} web_addr=\"${web_addr}\" api_addr=\"${api_addr}\""
+        printf '初始网络设置已按安装向导生效：IPv6 %s，监听地址 %s（web_addr = "%s"，api_addr = "%s"）。安装后可在「应用设置 → 网络监听」修改。\n' \
+            "$([ "${ipv6}" = "1" ] && printf '已开启' || printf '已关闭')" \
+            "$([ -n "${bind}" ] && printf '%s（仅该网卡）' "${bind}" || printf '自动（全部网卡）')" \
+            "${web_addr}" "${api_addr}"
     else
-        hfish_log "warn: ${ctx}: 监听配置复核失败（数据目录权限？），安装继续"
+        hfish_log "warn: ${ctx}: 写入 ${cfg} 监听配置失败（数据目录权限？），安装继续，可在应用设置中重新保存监听设置"
     fi
     return 0
 }
@@ -1410,40 +1342,17 @@ hfish_apply_wizard_network() {
 # 本段在「安装 / 升级 / 启动」三条路径上主动检测并纠正这条非法记录，多级兜底：
 #   sqlite3 CLI -> python3(sqlite3 模块) -> python(sqlite3 模块) -> 明确失败日志 + 手工处置命令。
 
-# 内置节点上报地址的期望值（1.2.6）：与 api_addr 的实际形态一致且必须可解析
-#   api_addr = "<本机IPv4>:端口" → "https://<该IPv4>:端口"
-#   api_addr = ":端口"（双栈）/ "0.0.0.0:端口"（回退）→ "https://<本机IPv4>:端口"
-# 统一指向本机 IPv4：内置节点在本机访问该地址可通，同时绕开 HFish 用
-# "https://127.0.0.1" + 非空 host 拼出 "127.0.10.0.0.0" 这类无法解析的主机
+# 内置节点上报地址的期望值：与当前 config.toml 的 api_addr 端口一致，指向本机回环
 hfish_node_expected_server_addr() {
-    local api="" port="" host="" ip=""
+    local api="" port=""
     api="$(hfish_read_toml_addr "${HFISH_DATA_DIR}/config.toml" api_addr 2>/dev/null)"
     case "${api}" in
-        :*)
-            port="${api#:}"
-            ;;
-        *:*)
-            host="${api%:*}"
-            port="${api##*:}"
-            ;;
-        *)
-            port="${HFISH_API_PORT}"
-            ;;
+        :*) port="${api#:}" ;;
+        *) port="${HFISH_API_PORT}" ;;
     esac
     case "${port}" in
         ''|*[!0-9]*) port="${HFISH_API_PORT}" ;;
     esac
-    case "${host}" in
-        ''|0.0.0.0|127.*) ;;
-        *)
-            printf 'https://%s:%s' "${host}" "${port}"
-            return 0
-            ;;
-    esac
-    if ip="$(hfish_primary_ipv4)"; then
-        printf 'https://%s:%s' "${ip}" "${port}"
-        return 0
-    fi
     printf 'https://127.0.0.1:%s' "${port}"
 }
 

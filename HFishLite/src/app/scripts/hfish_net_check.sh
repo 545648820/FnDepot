@@ -2,8 +2,7 @@
 # HFish 轻量版：网络监听自检脚本（1.1.5 新增）
 #
 # 解决什么问题
-#   1.2.8 起 web_addr 恒为回环 127.0.0.1:14433，对外 4433 由前置转发进程绑 0.0.0.0 提供；
-#   「监听地址」字段早已从安装向导与应用设置移除。
+#   1.1.9 起「监听地址」字段已从安装向导与应用设置移除，恒为「自动（全部网卡）」。
 #   早期版本用 select 下拉，候选由 hfish_inject_bind_options 在 install / upgrade / config /
 #   start 四个时点注入，该链路现在只作历史兼容与自愈兜底保留。本脚本仍逐项检测这些环节，
 #   给出 PASS / WARN / FAIL，用于确认历史配置不会把旧绑定地址带回 config.toml。
@@ -185,14 +184,14 @@ fi
 
 LISTEN_RAW=""
 if command -v ss >/dev/null 2>&1; then
-    LISTEN_RAW="$(ss -lnt 2>/dev/null | awk 'NR>1 {print $4}' | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT}|${HFISH_WEB_INNER_PORT})$" | sort -u | tr '\n' ' ')"
+    LISTEN_RAW="$(ss -lnt 2>/dev/null | awk 'NR>1 {print $4}' | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT})$" | sort -u | tr '\n' ' ')"
 elif command -v netstat >/dev/null 2>&1; then
-    LISTEN_RAW="$(netstat -lnt 2>/dev/null | awk 'NR>2 {print $4}' | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT}|${HFISH_WEB_INNER_PORT})$" | sort -u | tr '\n' ' ')"
+    LISTEN_RAW="$(netstat -lnt 2>/dev/null | awk 'NR>2 {print $4}' | grep -E ":(${HFISH_WEB_PORT}|${HFISH_API_PORT})$" | sort -u | tr '\n' ' ')"
 fi
 if [ -n "${LISTEN_RAW}" ]; then
     record PASS "端口监听" "已监听：${LISTEN_RAW}"
 else
-    record WARN "端口监听" "未检测到 ${HFISH_WEB_PORT}（对外）/ ${HFISH_WEB_INNER_PORT}（内部回环）/ ${HFISH_API_PORT} 的监听（ss / netstat 均不可用或服务未启动）"
+    record WARN "端口监听" "未检测到 ${HFISH_WEB_PORT} / ${HFISH_API_PORT} 的监听（ss / netstat 均不可用或服务未启动）"
 fi
 
 # ---------- 汇总输出 ----------

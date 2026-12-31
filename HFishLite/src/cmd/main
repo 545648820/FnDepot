@@ -105,8 +105,6 @@ SCRIPT_DIR="$(dirname "${HFISH_COMMON_PATH}")"
 
 PORT="${HFISH_WEB_PORT}"
 API_PORT="${HFISH_API_PORT}"
-# 1.2.8：HFish 自身管理台只绑回环内部端口，对外 PORT 由前置转发进程提供
-INNER_PORT="${HFISH_WEB_INNER_PORT}"
 MANAGER="${HFISH_DATA_DIR}/hfish"
 LOG_DIR="${HFISH_DATA_DIR}/logs"
 RUN_LOG="${LOG_DIR}/fpk-main.log"
@@ -242,8 +240,8 @@ ensure_config() {
         cp -f "${src}" "${cfg}" 2>/dev/null || fail "无法生成配置文件 ${cfg}。请检查数据目录权限。"
         hfish_log "config.toml created from ${src}"
     fi
-    # 每次启动都按当前策略重写监听地址：1.2.8 起 web_addr 固定写回环 "127.0.0.1:14433"，
-    # api_addr 写本机网卡 IPv4 "<IP>:4434"；既避免 ":::4433" 这类非法写法，也避免写成
+    # 每次启动都按当前策略重写监听地址：1.0.8 起一律写 host 留空的 ":4433" / ":4434"
+    # （与官方 config.init.toml 一致），既避免 ":::4433" 这类非法写法，也避免写成
     # "0.0.0.0:4434" 后被 HFish 拼成 "https://127.0.10.0.0.0:4434" 导致内置节点离线。
     hfish_apply_listen_config || hfish_log "warn: 写入监听地址失败"
     return 0
@@ -266,17 +264,8 @@ reclaim_root_residue() {
 }
 
 preflight() {
-    local fpid=""
-    # 上次异常退出遗留的转发进程会占着 ${PORT}，先回收，否则会误判成端口冲突
-    if fpid="$(hfish_forward_pid)"; then
-        hfish_log "preflight: 回收遗留的前置转发进程 pid=${fpid}"
-        hfish_forward_stop >/dev/null 2>&1 || true
-    fi
     if hfish_port_listening "${PORT}" && [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
-        fail "${PORT} 端口已被其它程序占用，无法启动 HFish 管理台（对外入口由前置转发进程监听该端口）。请先停止占用该端口的程序（ss -ltnp | grep :${PORT}）后重试。"
-    fi
-    if hfish_port_listening "${INNER_PORT}" && [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
-        fail "${INNER_PORT} 端口已被其它程序占用，无法启动 HFish 管理台的内部回环监听。请先停止占用该端口的程序后重试。"
+        fail "${PORT} 端口已被其它程序占用，无法启动 HFish 管理台。请先停止占用该端口的程序（ss -ltnp | grep :${PORT}）后重试。"
     fi
     if hfish_port_listening "${API_PORT}" && [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
         fail "${API_PORT} 端口已被其它程序占用，无法启动 HFish 节点通信服务。请先停止占用该端口的程序后重试。"
@@ -291,33 +280,33 @@ preflight() {
             bad="${bad}${key}=<缺失>；"
             continue
         fi
-        # 1.2.8 校验口径：
-        #   api_addr 写本机网卡 IPv4（"IP:端口"）或留空 ":端口"。HFish 3.3.6 用
-        #   "https://127.0.0.1" + api_addr 拼内置节点上报地址，写成 "0.0.0.0:端口" 会被
-        #   拼成 "https://127.0.10.0.0.0:4434" 这类无法解析的主机（设备实证），内置节点永久离线。
-        #   web_addr 自 1.2.8 起固定写回环 127.0.0.1:14433，对外 4433 由前置转发以纯 IPv4 通配
-        #   提供——HFish 会把通配 host 归一成空 host（server.log 记为 "[:4433]"），Go 双栈监听
-        #   会顺带对外暴露 v6；历史配置里的网卡地址已不参与落盘值，仅由启动前自愈清理。
+        # 1.0.9 校验口径：
+        #   api_addr 的 host 段必须为空（唯一合法写法 ":端口"）。HFish 3.3.6 用
+        #   "https://127.0.0.1" + api_addr 拼内置节点上报地址，写成 0.0.0.0 或具体 IP 都会
+        #   被拼成 "https://127.0.10.0.0.0:4434" 这类无法解析的主机（设备实证），内置节点永久离线。
+        #   web_addr 自 1.1.9 起固定为 host 留空（监听地址恒「自动（全部网卡）」）；历史配置若
+        #   记录了某块网卡地址，该地址必须真实存在于本机（网卡下线 / 换址后启动前自动纠正）。
         if ! why="$(hfish_validate_listen_addr "${val}" "${key}")"; then
             bad="${bad}${key}=\"${val}\"（${why}）；"
         fi
     done
     if [ -n "${bad}" ]; then
         hfish_dump_listen_diag "preflight-invalid-addr"
-        fail "config.toml 中的监听地址非法：${bad}合法写法：节点通信 api_addr 写本机网卡 IPv4 的 \"IP:${API_PORT}\" 或留空的 \":${API_PORT}\"（不能写 \"0.0.0.0:端口\" 或非本机 IP，否则 HFish 会拼出 \"https://127.0.10.0.0.0:4434\" 这类无法解析的上报地址，内置节点永久离线）；管理台 web_addr 固定为回环 \"127.0.0.1:${INNER_PORT}\"（对外 ${PORT} 由前置转发进程绑 0.0.0.0 提供）。当前值已连同实际监听与日志尾部写入 ${HFISH_INSTALL_LOG}。"
+        fail "config.toml 中的监听地址非法：${bad}合法写法：节点通信 api_addr 只能是 host 留空的 \":${API_PORT}\"（与 HFish 官方 config.init.toml 一致，与 IPv6 开关无关，写成 \"0.0.0.0:端口\" 或具体 IP 会让 HFish 拼出 \"https://127.0.10.0.0.0:4434\" 这类无法解析的上报地址，导致内置节点永久离线）；管理台 web_addr 可以是 host 留空的 \":${PORT}\"，也可以是本机网卡 IPv4 的 \"IP:${PORT}\"（当前可用网卡地址：[$(hfish_iface_ipv4_list)]）。当前值已连同 bindv6only、实际监听与日志尾部写入 ${HFISH_INSTALL_LOG}。若为历史配置残留，可在应用设置里重新保存一次网络监听配置以自动纠正。"
     fi
     hfish_dump_listen_diag "preflight"
     return 0
 }
 
 # 就绪判定：端口既可被动探测（ss/netstat），也要按当前策略确认协议族真正可用
-# 应用只监听 IPv4，就绪判定只要求 IPv4 可用（平台健康检查走 IPv4）。
+# 开启 IPv6 时要求 IPv4 与 IPv6 都能连上（平台健康检查走 IPv4，用户访问可能走 IPv6）；
+# 关闭 IPv6 时要求 IPv4 可用。
 wait_ready() {
     local i=0 want="" fam="" miss="" f="" grace=10
     want="$(hfish_expect_families)"
     while [ "${i}" -lt "${READY_TIMEOUT}" ]; do
-        if hfish_port_listening "${INNER_PORT}"; then
-            fam="$(hfish_listen_families "${INNER_PORT}")"
+        if hfish_port_listening "${PORT}"; then
+            fam="$(hfish_listen_families "${PORT}")"
             miss=""
             for f in ${want}; do
                 case " ${fam} " in
@@ -326,11 +315,12 @@ wait_ready() {
                 esac
             done
             if [ -z "${miss}" ]; then
-                hfish_log "wait_ready: inner port ${INNER_PORT} ready families=[${fam}] want=[${want}]"
+                hfish_log "wait_ready: port ${PORT} ready families=[${fam}] want=[${want}]"
                 return 0
             fi
+            # 双栈 socket 建立后 IPv4 探测可能略滞后，给 10 秒宽限再判定失败
             if [ "${i}" -ge "${grace}" ]; then
-                hfish_log "wait_ready: inner port ${INNER_PORT} listening but families=[${fam}] missing=[${miss}] want=[${want}]"
+                hfish_log "wait_ready: port ${PORT} listening but families=[${fam}] missing=[${miss}] want=[${want}] bindv6only=$(hfish_bindv6only)"
                 FAIL_REASON="listen-family"
                 return 1
             fi
@@ -343,22 +333,6 @@ wait_ready() {
         i=$((i + 1))
     done
     FAIL_REASON="timeout"
-    return 1
-}
-
-# 对外管理台就绪判定：前置转发进程已把 PORT 监听起来（只要求 IPv4）
-# 与 wait_ready 分工：wait_ready 判 HFish 自身（回环内部端口），这里判对外入口
-wait_forward() {
-    local i=0
-    while [ "${i}" -lt 30 ]; do
-        if hfish_port_listening "${PORT}" && hfish_forward_pid >/dev/null 2>&1; then
-            hfish_log "wait_forward: port ${PORT} ready addrs=[$(hfish_listen_snapshot "${PORT}")] pid=$(hfish_forward_pid)"
-            return 0
-        fi
-        sleep 1
-        i=$((i + 1))
-    done
-    hfish_log "wait_forward: port ${PORT} not ready addrs=[$(hfish_listen_snapshot "${PORT}")] log=$(tail -n 5 "${HFISH_FORWARD_LOG}" 2>/dev/null | tr '\n' ' ')"
     return 1
 }
 
@@ -400,8 +374,6 @@ launch() {
 
 stop_app() {
     local pid
-    # 先停对外入口再停 HFish，避免出现「端口还开着但后端已死」的窗口
-    hfish_forward_stop >/dev/null 2>&1 || true
     if [ -z "$(hfish_find_pids 2>/dev/null)" ]; then
         # 兜底：PID 文件记录的进程如果确实属于本应用（含 root 残留），同样要终止
         pid="$(tr -d ' \r\n' < "${HFISH_PID_FILE}" 2>/dev/null)"
@@ -445,11 +417,11 @@ start_app() {
 
     # 启动程序必须来自本次部署目录，且与部署版本目录内二进制一致
     verify_manager_binary "${ver}"
-    # 监听网卡自愈（1.0.9）：历史配置里遗留的网卡地址若已不在本机（换址/网卡下线），必须在写
-    # config.toml 与 preflight 之前清理掉，避免无效状态干扰诊断。1.2.8 起 web_addr 恒为回环，
-    # 自愈只清状态、不再影响落盘值。回退细节写入 install-debug.log（关键字 bind heal）。
+    # 监听网卡自愈（1.0.9）：所选网卡地址若已不在本机（换址/网卡下线），必须在写 config.toml
+    # 与 preflight 之前回退为「自动（全部网卡）」，否则 web_addr 会指向不存在的地址，
+    # HFish 监听失败导致管理台彻底不可达。回退细节写入 install-debug.log（关键字 bind heal）。
     if healed_bind="$(hfish_heal_bind_addr "start")"; then
-        hfish_log "start: 历史监听网卡地址已清理 —— 原地址 ${healed_bind} 不在本机，本次按回环 $(hfish_web_listen_addr) 启动，对外 ${PORT} 由前置转发提供"
+        hfish_log "start: 监听网卡已回退 —— 原地址 ${healed_bind} 不在本机，本次按「自动（全部网卡）」启动"
     fi
     # 历史兼容：1.1.9 起向导已无「监听地址」字段，此处候选刷新只在设置项仍存在时生效；
     # 失败只记日志，不影响启动。
@@ -467,24 +439,16 @@ start_app() {
     local pid
     if pid="$(running_pid)"; then
         hfish_log "start: already running pid=${pid}"
-        # 已在运行也要按当前策略校验协议族：历史缺陷可能让进程以非 IPv4 方式监听活着，
+        # 已在运行也要按当前策略校验协议族：历史缺陷可能让进程以仅 IPv6 监听活着，
         # 此时平台 IPv4 探测连不上，必须把它当作"未就绪"并给出原因（1.0.6）
         if ! wait_ready; then
             local fam_now="" addr_now=""
-            fam_now="$(hfish_listen_families "${INNER_PORT}")"
-            addr_now="$(hfish_listen_snapshot "${INNER_PORT}")"
+            fam_now="$(hfish_listen_families "${PORT}")"
+            addr_now="$(hfish_listen_snapshot "${PORT}")"
             hfish_dump_listen_diag "already-running-not-ready"
-            fail "HFish 进程存在（PID ${pid}）但内部回环端口 ${INNER_PORT} 未按当前策略就绪（期望协议族=[$(hfish_expect_families)]，实际协议族=[${fam_now:-无}]，实际监听=[${addr_now:-无}]）。请重启本应用后重试，或查看日志 ${RUN_LOG} 与 ${HFISH_INSTALL_LOG}。"
+            fail "HFish 进程存在（PID ${pid}）但 ${PORT} 端口未按当前策略就绪（期望协议族=[$(hfish_expect_families)]，实际协议族=[${fam_now:-无}]，实际监听=[${addr_now:-无}]，net.ipv6.bindv6only=$(hfish_bindv6only)）。请在应用设置里重新保存一次网络监听配置后重启，或查看日志 ${RUN_LOG} 与 ${HFISH_INSTALL_LOG}。"
         fi
-        # 转发进程没在跑（升级覆盖脚本、异常退出）就补起来，否则对外 ${PORT} 不可用
-        if ! hfish_forward_pid >/dev/null 2>&1; then
-            hfish_log "start: already running but forward missing, restarting forward"
-            hfish_forward_start "$(hfish_service_user)" >/dev/null 2>&1 || true
-        fi
-        if ! wait_forward; then
-            fail "HFish 进程存在（PID ${pid}），内部回环 ${INNER_PORT} 正常，但对外 ${PORT} 的前置转发未就绪（转发日志 ${HFISH_FORWARD_LOG}）。请重启本应用后重试。"
-        fi
-        printf 'HFish 已在运行（PID %s），管理台端口 %s（内部回环 %s）。\n' "${pid}" "${PORT}" "${INNER_PORT}"
+        printf 'HFish 已在运行（PID %s），管理台端口 %s。\n' "${pid}" "${PORT}"
         return 0
     fi
 
@@ -506,62 +470,57 @@ start_app() {
     mkdir -p "${LOG_DIR}" 2>/dev/null || fail "无法创建日志目录 ${LOG_DIR}，请检查数据目录权限。"
     chown -R "${user}:${group}" "${LOG_DIR}" 2>/dev/null || hfish_log "warn: chown ${LOG_DIR} 失败"
 
-    hfish_log "start: launching HFish as ${user} (version=${ver}, inner_port=${INNER_PORT}, forward_port=${PORT}, api=${API_PORT})"
+    hfish_log "start: launching HFish as ${user} (version=${ver}, port=${PORT}, api=${API_PORT}, ipv6=$(hfish_opt_ipv6))"
     launch "${user}"
 
     if ! wait_ready; then
-        local mv_hits="" mv_dir="" reason="" tailmsg="" want_fam="" got_fam="" got_addrs="" cfg_web="" cfg_api=""
+        local mv_hits="" mv_dir="" reason="" tailmsg="" want_fam="" got_fam="" got_addrs="" v6only="" cfg_web="" cfg_api="" ipv6_now=""
         mv_hits="$(hfish_runlog_missing_version "${RUN_LOG}" "${RUN_LOG_BASE}" 2>/dev/null)"
         mv_dir="${mv_hits#* }"
         [ -n "${mv_dir}" ] || mv_dir="-"
+        ipv6_now="$(hfish_opt_ipv6)"
         want_fam="$(hfish_expect_families)"
-        got_fam="$(hfish_listen_families "${INNER_PORT}")"
-        got_addrs="$(hfish_listen_snapshot "${INNER_PORT}")"
+        got_fam="$(hfish_listen_families "${PORT}")"
+        got_addrs="$(hfish_listen_snapshot "${PORT}")"
+        v6only="$(hfish_bindv6only)"
         cfg_web="$(hfish_read_toml_addr "${HFISH_DATA_DIR}/config.toml" web_addr 2>/dev/null)"
         cfg_api="$(hfish_read_toml_addr "${HFISH_DATA_DIR}/config.toml" api_addr 2>/dev/null)"
-        hfish_log "start failed: reason=${FAIL_REASON:-timeout} inner_port=${INNER_PORT} forward_port=${PORT} ready_timeout=${READY_TIMEOUT}s missing_version_dir=${mv_dir} want_families=[${want_fam}] got_families=[${got_fam}] addrs=[${got_addrs}] web_addr=${cfg_web:-<缺失>} api_addr=${cfg_api:-<缺失>}"
+        hfish_log "start failed: reason=${FAIL_REASON:-timeout} port=${PORT} ready_timeout=${READY_TIMEOUT}s missing_version_dir=${mv_dir} ipv6=${ipv6_now} want_families=[${want_fam}] got_families=[${got_fam}] addrs=[${got_addrs}] bindv6only=${v6only} web_addr=${cfg_web:-<缺失>} api_addr=${cfg_api:-<缺失>}"
         if [ "${mv_dir}" != "-" ]; then
-            reason="主程序按版本标记 ${mv_dir} 查找版本目录失败（该目录不存在），服务端进程因此不会拉起，内部回环端口 ${INNER_PORT} 不会监听。当前实际部署版本为 ${ver}（${HFISH_DATA_DIR}/${ver}）。"
+            reason="主程序按版本标记 ${mv_dir} 查找版本目录失败（该目录不存在），服务端进程因此不会拉起，${PORT} 端口不会监听。当前实际部署版本为 ${ver}（${HFISH_DATA_DIR}/${ver}）。"
         elif [ "${FAIL_REASON}" = "listen-family" ]; then
-            reason="内部回环端口 ${INNER_PORT} 已监听（实际监听 [${got_addrs:-无}]），但 IPv4 不可达（协议族 [${got_fam:-无}]）。应用只监听 IPv4，config.toml 的 web_addr 应固定为 \"127.0.0.1:${INNER_PORT}\"（1.2.8 起默认）；不能是通配 host、非本机地址或方括号写法。"
+            if [ "${ipv6_now}" = "1" ]; then
+                reason="${PORT} 端口已监听（实际监听 [${got_addrs:-无}]），但只覆盖协议族 [${got_fam:-无}]，而当前已开启 IPv6、要求 IPv4 与 IPv6 都能访问。原因通常是 config.toml 写了仅 IPv6 的 [::]:${PORT}（内核 net.ipv6.bindv6only=${v6only} 时不再接受 IPv4），而平台健康检查走 IPv4。修复后应写空 host 的 \":${PORT}\"。"
+            else
+                reason="${PORT} 端口已监听（实际监听 [${got_addrs:-无}]），但 IPv4 不可达（协议族 [${got_fam:-无}]），而当前未开启 IPv6、只允许 IPv4 访问。"
+            fi
         elif [ "${FAIL_REASON}" = "process-exited" ]; then
-            reason="HFish 进程在等待端口就绪期间已退出，内部回环端口 ${INNER_PORT} 不会监听。"
+            reason="HFish 进程在等待端口就绪期间已退出，${PORT} 端口不会监听。"
         else
-            reason="HFish 进程仍在运行，但内部回环端口 ${INNER_PORT} 在 ${READY_TIMEOUT} 秒内始终未监听。"
+            reason="HFish 进程仍在运行，但 ${PORT} 端口在 ${READY_TIMEOUT} 秒内始终未监听。"
         fi
         hfish_log "start failed: ${reason}"
-        # 把实际监听地址、config.toml 内容、主程序日志尾部、版本状态快照
+        # 把实际监听地址、bindv6only、config.toml 内容、主程序日志尾部、版本状态快照
         # 一并写入 install-debug.log，平台侧与设备端都只需看这一个文件（1.0.6）
         hfish_dump_listen_diag "start-failed"
         hfish_dump_proc_logs "start-failed" 40
         stop_app >/dev/null 2>&1 || true
         tailmsg="$(tail -n 6 "${RUN_LOG}" 2>/dev/null | tr '\n' ' ' | cut -c1-600)"
-        fail "HFish 启动失败：${reason} 已回滚停止。监听策略：仅 IPv4；期望协议族=[${want_fam}] 实际协议族=[${got_fam:-无}] 实际监听=[${got_addrs:-无}]；config.toml web_addr=\"${cfg_web:-缺失}\" api_addr=\"${cfg_api:-缺失}\"。启动程序：${MANAGER}；部署版本目录：${HFISH_DATA_DIR}/${ver}；version 标记=$(hfish_read_version_mark 2>/dev/null)；config.toml 版本=$(hfish_read_config_version 2>/dev/null)。主程序日志 ${RUN_LOG} 尾部：${tailmsg:-无输出}。监听诊断、config.toml 全文与完整日志尾部见 ${HFISH_INSTALL_LOG}。常见原因：端口被占用（ss -ltnp 查看 ${PORT} / ${INNER_PORT}）、数据目录权限不足（应为 ${user} 所有）、config.toml 中 web_addr/api_addr 监听地址非法（只接受本机网卡 IPv4 的 \"IP:端口\" 或 \"0.0.0.0:端口\"，api_addr 必须指向本机 IPv4）、数据库文件损坏。"
-    fi
-
-    # 前置转发：HFish 已在回环内部端口就绪，再把对外 ${PORT} 拉起来。
-    # 顺序不能颠倒：先有后端再开入口，平台 checkport 探测才不会落在空档里。
-    if ! hfish_forward_start "${user}"; then
-        hfish_dump_listen_diag "forward-start-failed"
-        hfish_dump_proc_logs "forward-start-failed" 20
-        stop_app >/dev/null 2>&1 || true
-        fail "HFish 已监听 127.0.0.1:${INNER_PORT}，但对外管理台 ${PORT} 的前置转发启动失败（转发日志 ${HFISH_FORWARD_LOG}）。常见原因：${PORT} 被其它程序占用、系统缺少 python3。已回滚停止。"
-    fi
-    if ! wait_forward; then
-        hfish_dump_listen_diag "forward-not-ready"
-        stop_app >/dev/null 2>&1 || true
-        fail "对外管理台 ${PORT} 在前置转发启动后仍未就绪（实际监听=[$(hfish_listen_snapshot "${PORT}")]，转发日志 ${HFISH_FORWARD_LOG}）。已回滚停止。"
+        fail "HFish 启动失败：${reason} 已回滚停止。监听策略：ipv6=${ipv6_now} ipv6_support=$(hfish_ipv6_support) 期望协议族=[${want_fam}] 实际协议族=[${got_fam:-无}] 实际监听=[${got_addrs:-无}] net.ipv6.bindv6only=${v6only} config.toml web_addr=\"${cfg_web:-缺失}\" api_addr=\"${cfg_api:-缺失}\"。启动程序：${MANAGER}；部署版本目录：${HFISH_DATA_DIR}/${ver}；version 标记=$(hfish_read_version_mark 2>/dev/null)；config.toml 版本=$(hfish_read_config_version 2>/dev/null)。主程序日志 ${RUN_LOG} 尾部：${tailmsg:-无输出}。监听诊断、config.toml 全文与完整日志尾部见 ${HFISH_INSTALL_LOG}。常见原因：端口被占用（ss -ltnp | grep ${PORT}）、数据目录权限不足（应为 ${user} 所有）、config.toml 中 web_addr/api_addr 监听地址非法（IPv6 双栈必须写 \":${PORT}\" 而不是 \"[::]:${PORT}\" 或 \":::${PORT}\"）、数据库文件损坏。"
     fi
 
     pid="$(running_pid || true)"
-    hfish_log "start ok: pid=${pid} forward_pid=$(hfish_forward_pid 2>/dev/null) forward_port=${PORT} inner_port=${INNER_PORT} forward_addrs=[$(hfish_listen_snapshot "${PORT}")] inner_addrs=[$(hfish_listen_snapshot "${INNER_PORT}")] families=[$(hfish_listen_families "${PORT}")]"
-    printf 'HFish 已启动，管理台地址 https://<NAS地址>:%s/web/ （仅 IPv4；对外 %s 由前置转发提供，HFish 自身只监听 127.0.0.1:%s；默认账号 admin / HFish2021）。\n' "${PORT}" "${PORT}" "${INNER_PORT}"
+    hfish_log "start ok: pid=${pid} port=${PORT} families=[$(hfish_listen_families "${PORT}")] addrs=[$(hfish_listen_snapshot "${PORT}")]"
+    if [ "$(hfish_opt_ipv6)" = "1" ]; then
+        printf 'HFish 已启动，管理台地址 https://<NAS地址>:%s/web/ （已开启 IPv6 双栈监听，IPv4 与 IPv6 均可访问；默认账号 admin / HFish2021）。\n' "${PORT}"
+    else
+        printf 'HFish 已启动，管理台地址 https://<NAS地址>:%s/web/ （仅 IPv4 监听；如需 IPv6 请在应用设置的网络监听里开启；默认账号 admin / HFish2021）。\n' "${PORT}"
+    fi
     return 0
 }
 
 status_app() {
-    local pid uid fpid=""
-    fpid="$(hfish_forward_pid)" || fpid=""
+    local pid uid
     if pid="$(running_pid)"; then
         uid="$(hfish_pid_uid "${pid}" 2>/dev/null)"
         if [ "${uid}" = "0" ]; then
@@ -569,19 +528,13 @@ status_app() {
             printf '检测到以 root 运行的 HFish 残留进程（PID %s），不符合非 root 运行要求。请重启本应用以回收该进程。\n' "${pid}"
             exit 3
         fi
-        if hfish_port_listening "${PORT}" && [ -n "${fpid}" ]; then
-            hfish_log "status: running pid=${pid} uid=${uid} forward_port=${PORT} forward_pid=${fpid} inner_port=${INNER_PORT}"
-            printf 'HFish 运行中（PID %s，用户 UID %s，对外端口 %s 由转发进程 PID %s 提供，内部回环 %s）。\n' \
-                "${pid}" "${uid:-?}" "${PORT}" "${fpid}" "${INNER_PORT}"
+        if hfish_port_listening "${PORT}"; then
+            hfish_log "status: running pid=${pid} uid=${uid} port=${PORT}"
+            printf 'HFish 运行中（PID %s，用户 UID %s，端口 %s）。\n' "${pid}" "${uid:-?}" "${PORT}"
             exit 0
         fi
-        if hfish_port_listening "${PORT}" && [ -z "${fpid}" ]; then
-            hfish_log "status: pid=${pid} forward_port=${PORT} listening but forward pidfile missing"
-            printf 'HFish 进程存在且 %s 在监听，但前置转发进程状态异常（%s 缺失或进程已退出）。请重启本应用。\n' "${PORT}" "${HFISH_FORWARD_PID}"
-            exit 3
-        fi
-        hfish_log "status: pid=${pid} alive but forward port ${PORT} not listening (inner ${INNER_PORT})"
-        printf 'HFish 进程存在但对外端口 %s 未就绪（内部回环 %s）。\n' "${PORT}" "${INNER_PORT}"
+        hfish_log "status: pid=${pid} alive but port ${PORT} not listening"
+        printf 'HFish 进程存在但 %s 端口未就绪。\n' "${PORT}"
         exit 3
     fi
     hfish_log "status: not running"

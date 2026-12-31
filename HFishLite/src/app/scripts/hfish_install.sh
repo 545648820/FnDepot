@@ -5,7 +5,7 @@
 #       → 回收官方脚本的副作用（root 进程、crontab 守护项、/etc/profile 追加行）
 #       → 目录权限归属应用专属低权限用户 + 清除文件能力（不授予 setcap；蜜罐启用状态不改，
 #         非 root 无法绑定 1024 以下端口，控制台「蜜罐部分离线」属预期）
-#       → 记录安装状态（含监听地址）
+#       → 记录安装状态（含监听地址与 IPv6 策略）
 # 幂等：目标版本已完整安装时直接跳过；--force 强制重新部署程序文件（保留数据与配置）。
 set -u
 
@@ -99,6 +99,8 @@ HFISH_BASE_URL=""
 HFISH_PACKAGE=""
 HFISH_EXTRACT_DIR=""
 HFISH_SVC_USER=""
+HFISH_LOCAL_PKG=""
+HFISH_LOCAL_MSG=""
 HFISH_VERIFY_MSG=""
 
 # ---------- 前置条件 ----------
@@ -118,7 +120,7 @@ require_commands() {
     hfish_diag "require_commands: required missing=[${missing# }]"
     [ -z "${missing}" ] || fail "系统缺少必要命令：${missing}，无法完成安装包解压与部署（分类：REQUIRED_CMD_MISSING）。请在设备上确认基础工具可用后重试。"
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
-        fail "系统缺少 curl 与 wget，无法下载 HFish 安装包（分类：NO_DOWNLOAD_ENGINE）。本应用只支持从官方源联网下载 hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz，请先让设备具备 curl 或 wget 后重试。"
+        fail "系统缺少 curl 与 wget，无法下载 HFish 安装包（分类：NO_DOWNLOAD_ENGINE）。可先在向导 wizard_package_path 填写已下载的官方安装包绝对路径（hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz）后重试，该方式不需要联网。"
     fi
     hfish_diag "download engines: [$(hfish_download_engines | tr '\n' ' ')]"
     # 以下命令非必需但有功能影响：缺失时给出可诊断记录，不改变安装判定
@@ -234,7 +236,7 @@ ensure_link() {
 # ---------- 安装包获取与校验 ----------
 # 1.0.4 起本节每个分支都带唯一原因分类（分类：XXX），并记录 curl/wget 退出码、HTTP 状态码、
 # 解析到的地址、已下载字节数、剩余空间与耗时；下载通道为「主源 → 官方默认源 → 备用区域源」，
-# 每个源内部 curl 失败自动回退 wget；1.2.9 起不再支持本地安装包，只走官方源与备用源。
+# 每个源内部 curl 失败自动回退 wget；本地离线包（wizard_package_path）既是首选也是兜底。
 # 所有失败信息末尾统一指向 install-debug.log。
 
 HFISH_DL_ATTEMPTS=""
@@ -256,6 +258,64 @@ hfish_dl_record() {
 hfish_download_engines() {
     command -v curl >/dev/null 2>&1 && printf 'curl\n'
     command -v wget >/dev/null 2>&1 && printf 'wget\n'
+    return 0
+}
+
+# 本地离线包解析（软失败）：路径不可用不算致命，交由联网通道兜底；
+# 但路径穿越/相对路径属配置错误，直接失败（避免读到非预期文件）。
+# 成功时 HFISH_LOCAL_PKG 为路径并返回 0；失败时 HFISH_LOCAL_MSG 写明原因并返回 1。
+resolve_local_package() {
+    local p="${wizard_package_path:-}" cand=""
+    HFISH_LOCAL_PKG=""
+    HFISH_LOCAL_MSG=""
+    # 1.1.1：平台安装向导未提供文件选择控件，用户多为从「文件管理」复制路径粘贴，
+    # 因此这里先做一次容错归一化（首尾空白、外层引号、file:// 前缀、~/ 简写），
+    # 再按绝对路径严格校验，既方便粘贴又不放宽安全检查。
+    p="$(printf '%s' "${p}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    case "${p}" in
+        \"*\") p="${p#\"}"; p="${p%\"}" ;;
+        \'*\') p="${p#\'}"; p="${p%\'}" ;;
+    esac
+    case "${p}" in
+        file://*) p="${p#file://}" ;;
+    esac
+    case "${p}" in
+        "~/"*) p="${HOME:-/root}/${p#\~/}" ;;
+    esac
+    p="$(printf '%s' "${p}" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    if [ -z "${p}" ]; then
+        HFISH_LOCAL_MSG="向导未填写本地安装包路径（分类：LOCAL_NOT_CONFIGURED）"
+        return 1
+    fi
+    case "${p}" in
+        *..*) fail "本地安装包路径不允许包含 '..'：${p}（分类：LOCAL_PATH_INVALID）" ;;
+        /*) : ;;
+        *) fail "本地安装包路径必须是绝对路径，例如 /vol1/1000/hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz（当前填写：${p}；分类：LOCAL_PATH_INVALID）" ;;
+    esac
+    # 填成目录时自动在该目录下按版本与架构取名，省去手拼文件名（只认官方包名，不递归查找）
+    if [ -d "${p}" ]; then
+        cand="${p%/}/hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz"
+        if [ -f "${cand}" ]; then
+            hfish_log "本地安装包：向导填写的是目录 ${p}，已自动使用其中的 $(basename "${cand}")"
+            p="${cand}"
+        else
+            HFISH_LOCAL_MSG="本地安装包路径是目录，且其中没有 hfish-${HFISH_VERSION}-linux-${HFISH_ARCH}.tgz：${p}（分类：LOCAL_DIR_WITHOUT_PACKAGE）"
+            return 1
+        fi
+    fi
+    if [ ! -e "${p}" ]; then
+        HFISH_LOCAL_MSG="本地安装包不存在：${p}（分类：LOCAL_NOT_FOUND）"
+        return 1
+    fi
+    if [ ! -f "${p}" ]; then
+        HFISH_LOCAL_MSG="本地安装包路径不是普通文件：${p}（分类：LOCAL_NOT_FILE）"
+        return 1
+    fi
+    if [ ! -r "${p}" ]; then
+        HFISH_LOCAL_MSG="本地安装包不可读：${p}（分类：LOCAL_UNREADABLE）"
+        return 1
+    fi
+    HFISH_LOCAL_PKG="${p}"
     return 0
 }
 
@@ -369,9 +429,9 @@ hfish_download_url() {
     return 1
 }
 
-# 获取安装包：缓存复用 → 官方源/备用源联网下载（每源 curl→wget 回退）
+# 获取安装包：缓存复用 → 离线包 → 主源/默认源/备用源联网下载（每源 curl→wget 回退）
 acquire_package() {
-    local name pkg url base free_mb attempt=0
+    local name pkg url base free_mb attempt=0 local_note=""
     name="$(hfish_package_name "${HFISH_VERSION}" "${HFISH_ARCH}")"
     pkg="${HFISH_CACHE_DIR}/${name}"
     HFISH_PACKAGE="${pkg}"
@@ -379,7 +439,7 @@ acquire_package() {
     HFISH_PACKAGE_SOURCE=""
     HFISH_DL_START="${SECONDS}"
     free_mb="$(hfish_disk_free_mb "${HFISH_CACHE_DIR}")"
-    hfish_diag "acquire step=begin package=${pkg} version=${HFISH_VERSION} arch=${HFISH_ARCH} base=${HFISH_DEFAULT_BASE} cache_free=${free_mb}MB min_bytes=${HFISH_MIN_PACKAGE_BYTES}"
+    hfish_diag "acquire step=begin package=${pkg} version=${HFISH_VERSION} arch=${HFISH_ARCH} cache_free=${free_mb}MB min_bytes=${HFISH_MIN_PACKAGE_BYTES}"
 
     # 0) 缓存复用：已存在且校验通过时直接使用，避免重复下载
     if [ -s "${pkg}" ]; then
@@ -394,7 +454,31 @@ acquire_package() {
         rm -f "${pkg}" 2>/dev/null || true
     fi
 
-    # 1) 联网下载（1.2.9 起只走官方源，不再支持本地安装包）：官方默认源 → 备用区域源，每源内 curl 失败回退 wget
+    # 1) 离线包优先（向导 wizard_package_path）；不可用时不再直接失败，转为联网通道兜底
+    if [ -n "${wizard_package_path:-}" ]; then
+        if resolve_local_package; then
+            hfish_diag "acquire step=local-prepare path=${HFISH_LOCAL_PKG} bytes=$(wc -c < "${HFISH_LOCAL_PKG}" 2>/dev/null | tr -d ' ')"
+            if cp -f "${HFISH_LOCAL_PKG}" "${pkg}" 2>/dev/null; then
+                if verify_package "${pkg}" "${HFISH_VERSION}"; then
+                    hfish_log "using local package: ${HFISH_LOCAL_PKG}"
+                    HFISH_PACKAGE_SOURCE="local:${HFISH_LOCAL_PKG}"
+                    return 0
+                fi
+                hfish_dl_record "local=${HFISH_LOCAL_PKG} 校验失败（${HFISH_VERIFY_MSG}；分类：LOCAL_PACKAGE_INVALID）"
+                hfish_log "本地包校验失败（${HFISH_VERIFY_MSG}），改用联网下载"
+            else
+                hfish_dl_record "local=${HFISH_LOCAL_PKG} 复制到 ${HFISH_CACHE_DIR} 失败（分类：WRITE_FAIL，剩余空间 $(hfish_disk_free_mb "${HFISH_CACHE_DIR}")MB）"
+                hfish_log "复制本地包失败，改用联网下载"
+            fi
+            rm -f "${pkg}" 2>/dev/null || true
+        else
+            hfish_diag "acquire step=local-unavailable ${HFISH_LOCAL_MSG}"
+            hfish_dl_record "local=${wizard_package_path} 不可用（${HFISH_LOCAL_MSG}）"
+            hfish_log "本地包不可用（${HFISH_LOCAL_MSG}），改用联网下载"
+        fi
+    fi
+
+    # 2) 联网下载：主源（向导）→ 官方默认源 → 备用区域源，每源内 curl 失败回退 wget
     for base in $(hfish_download_bases); do
         url="${base}/${name}"
         attempt=$((attempt + 1))
@@ -410,8 +494,13 @@ acquire_package() {
         fi
     done
 
-    # 2) 全部下载源失败：汇总每个源的原因分类
-    fail "获取 HFish ${HFISH_VERSION} 安装包失败（分类：ACQUIRE_PACKAGE_FAILED，共尝试 ${attempt} 个下载源）。逐次结果：${HFISH_DL_ATTEMPTS}。请确认设备可访问 ${HFISH_DEFAULT_BASE} 后重试；排查过程见 install-debug.log。"
+    # 3) 全部通道失败：汇总每个通道的原因分类，并给出离线包兜底指引
+    if [ -n "${wizard_package_path:-}" ]; then
+        local_note="离线包 ${wizard_package_path} 亦不可用"
+    else
+        local_note="未提供离线包（向导 wizard_package_path 为空）"
+    fi
+    fail "获取 HFish ${HFISH_VERSION} 安装包失败（分类：ACQUIRE_PACKAGE_FAILED，共尝试 ${attempt} 个下载源）。逐次结果：${HFISH_DL_ATTEMPTS}。${local_note}；可先下载 $(hfish_package_name "${HFISH_VERSION}" "${HFISH_ARCH}") 后在安装向导 wizard_package_path 填写其绝对路径再重试。"
 }
 
 verify_package() {
@@ -503,10 +592,8 @@ ensure_config() {
         cp -f "${src}" "${cfg}" 2>/dev/null || fail "无法生成配置文件 ${cfg}。"
         hfish_log "config.toml created from ${src}"
     fi
-    # 写入监听地址（1.2.8 起管理台改为「回环 + 前置转发」）：web_addr 固定写
-    # "127.0.0.1:14433"（对外 4433 由 python 转发进程绑 0.0.0.0 提供，纯 IPv4 通配）；
-    # api_addr 写本机网卡 IPv4 "<IP>:4434"——api_addr 不能写 "0.0.0.0:4434"，
-    # 那会被 HFish 拼成 "https://127.0.10.0.0.0:4434" 导致内置节点离线。
+    # 写入监听地址：1.0.8 起一律写 host 留空的 ":4433" / ":4434"（与官方 config.init.toml 一致），
+    # 不再写 "0.0.0.0:端口"——那会被 HFish 拼成 "https://127.0.10.0.0.0:4434"，导致内置节点离线。
     hfish_apply_listen_config || hfish_log "warn: 写入监听地址失败"
     # 内置节点上报地址自愈（1.0.8）：安装与升级（hfish_install.sh --force）都会走到这里。
     # 数据库还没生成时只记录 skipped，不影响安装；生成后再纠正历史非法 server_addr。
@@ -644,13 +731,15 @@ apply_permissions() {
 }
 
 write_state() {
-    local bind
+    local ipv6 bind
+    ipv6="$(hfish_opt_ipv6)"
     bind="$(hfish_opt_bind 2>/dev/null)" || bind="${HFISH_DEFAULT_BIND}"
     cat > "${HFISH_STATE_FILE}" 2>/dev/null <<EOF
 version=${HFISH_VERSION}
 arch=${HFISH_ARCH}
 package=${HFISH_PACKAGE}
 service_user=${HFISH_SVC_USER}
+ipv6=${ipv6}
 bind_addr=${bind}
 lowport=none-granted
 lowport_note=honeypots-unchanged-partial-offline-below-1024-expected
@@ -664,11 +753,12 @@ EOF
 main() {
     hfish_diag "installer main enter: force=${HFISH_FORCE} argv=$*"
 
-    # 1.2.8：web_addr 固定为回环 127.0.0.1:14433，对外 4433 由前置转发进程绑 0.0.0.0 提供。
-    # 安装向导不再收集监听地址，这里显式压住平台可能残留的旧向导变量，保证安装时按回环落盘。
+    # 1.1.6：安装阶段监听地址固定为「自动（全部网卡）」。安装向导已不再收集该值，
+    # 这里再显式压住平台可能残留的旧向导变量，保证安装时一律在全部网卡上监听；
+    # 单网卡监听请在安装完成后到「应用设置 → 网络监听」选择。
     wizard_bind_addr="auto"
     wizard_bind_custom=""
-    hfish_log "install: 监听地址按安装阶段固定值处理（web_addr=$(hfish_web_listen_addr)，对外 $(hfish_web_forward_addr) 由前置转发提供）"
+    hfish_log "install: 监听地址按安装阶段固定值处理 bind=auto（全部网卡）"
 
     hfish_diag_begin "installer.require_root"
     require_root
@@ -687,9 +777,9 @@ main() {
     HFISH_ARCH="$(hfish_detect_arch)" \
         || fail "不支持的系统架构（$(uname -m)）。本应用仅支持 x86_64 与 aarch64 设备。"
     HFISH_VERSION="$(hfish_resolve_version)" \
-        || fail "内置 HFish 版本号不合法：${HFISH_VERSION:-<空>}，应为形如 3.3.6 的三段数字（请升级或重新安装本应用）。"
+        || fail "向导中的 HFish 版本号不合法：${wizard_hfish_version:-<空>}，请填写形如 3.3.6 的版本号。"
     HFISH_BASE_URL="$(hfish_resolve_base)" \
-        || fail "内置官方下载地址前缀不合法：${HFISH_BASE_URL:-<空>}，应为 http(s) 开头的地址（请升级或重新安装本应用）。"
+        || fail "官方下载地址前缀不合法：${wizard_download_base:-<空>}，请填写 http(s) 开头的地址。"
     hfish_diag_end 0
 
     hfish_log "install start: version=${HFISH_VERSION} arch=${HFISH_ARCH} pkgvar=${TRIM_PKGVAR}"
@@ -734,7 +824,7 @@ main() {
     hfish_align_version_state "${HFISH_VERSION}" "install-deploy" \
         || fail "部署后版本目录 ${HFISH_DATA_DIR}/${HFISH_VERSION} 不完整（缺少 hfish），无法启动 HFish。请检查存储空间与安装包完整性。"
     # 官方 install.sh 会自行启动一次 HFish（随后被回收）：先行写入仅 IPv4 的监听配置，
-    # 保证任何瞬间的监听只落在 IPv4 上。
+    # 保证任何瞬间的监听都不默认带上公网 IPv6。
     ensure_config
     hfish_diag_end 0
 

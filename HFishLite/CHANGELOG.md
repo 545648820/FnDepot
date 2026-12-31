@@ -2,80 +2,21 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
-## [1.2.9] - 2026-12-31
+## [1.2.4] - 2026-12-30
 
 ### 变更
 
-- **版本号与下载地址前缀改为内置固定、只读且与标签同行**：安装向导「安装包来源」与升级向导「目标版本」中，「HFish 版本号」（`3.3.6`）与「官方下载地址前缀」（`https://hfish.cn-bj.ufileos.com`）不再是可编辑的 `text` 字段，改为一行 `tips` 文案「标签：值」，只展示不可改、两项各自与标签同一行显示。平台向导字段类型仅有 `text / password / radio / checkbox / select / switch / tips`，无 `disabled` / `readonly` 与布局属性，`tips` 是唯一能同时满足「只读 + 同行」的形态；固定值同时写死在 `common.sh` 的 `HFISH_DEFAULT_VERSION` / `HFISH_DEFAULT_BASE`，向导即使被异常注入也无法改变实际下载目标。
-- **删除本地安装包路径与离线包安装通道**：安装向导移除 `wizard_package_path` 字段及其提示，`hfish_install.sh` 删除 `resolve_local_package` 与「离线包优先」分支，`acquire_package` 改为「缓存复用 → 官方源/备用源联网下载」，缓存校验失败即删除重下；`require_commands` 中 `curl` / `wget` 均缺失时的提示改为只支持官方源联网下载，不再引导粘贴本地路径。
-- **脚本与固定值对齐**：`common.sh` 的 `hfish_resolve_version()` / `hfish_resolve_base()` 直接返回内置固定值，诊断日志的 `wizard:` 行改为标注「固定」并去掉 `package_path`；两份 `common.sh`（`app/scripts`、`cmd/_shared`）保持逐字节一致。`cmd/install_init`、`cmd/upgrade_init` 删除本地包分支，参数校验与失败文案改为「内置 HFish 版本号 / 内置官方下载地址前缀不合法」。
-- **多源回退保留**：`hfish_download_bases()` 仍按「`HFISH_BASE_URL` → 固定主源 → 官方备用源 1 → 官方备用源 2」去重回退，主源不可达时自动切换，全部失败才中止并逐源给出原因与 `install-debug.log` 位置。
-- **向导文案重写**：安装须知改为「固定版本 3.3.6、按架构从官方源下载约 118MB 包、低权限用户运行、4433 / 4434、至少 1024MB 内存、NAS 需能访问 `hfish.cn-bj.ufileos.com`、下载中断即中止」；升级说明同步为「按内置固定版本从官方源获取，`config.toml` / 数据库 / 日志 / 蜜罐配置保留」。
-- 回环 + 前置转发（4433 → 127.0.0.1:14433）、4434 节点通信、低端口蜜罐与卸载保留数据行为均不变。
+- **移除应用设置「运行设置」页**：应用设置不再提供 IPv6 开关等配置项。
+- **安装向导保留 IPv6 勾选框**：默认不勾选（仅监听 IPv4），勾选后同时监听 IPv4 与 IPv6；安装完成后需调整只能重装并重新选择。
+- **监听地址固定为「自动（全部网卡）」**：`web_addr` 恒为 host 留空写法，向导与应用设置均不提供网卡选择；节点通信 `api_addr` 恒为 host 留空的 `.:4434`。
+- 端口与其余脚本逻辑未改动。
 
 ### 验证
 
-- 12 个脚本 `bash -n` 全部通过，失败 0；`python tools/check_wizard.py` 6 项通过、0 警告、0 失败（`wizard/install` 2 步 / 0 字段、`wizard/upgrade` 2 步 / 0 字段、`wizard/uninstall` 1 步 / 1 字段，`wizard/config` 未提供）。
-- 脚本内已无 `wizard_hfish_version`、`wizard_download_base`、`wizard_package_path` 引用；两份 `common.sh` SHA256 一致。
-- 包内 `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`e2d03c310f0b0983be5110c051006cbd`）；签名算法 `RSA-SHA256`；包内无 `__pycache__` / `.pyc`。
-- 包内 `cmd/*` 与 `app.tgz` 内 `scripts/*.sh` 与源码逐字节一致，CRLF=0。
-- 成品 `HFishLite1.2.9.fpk`，139,496 字节，SHA256 `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3`。
-- **待真机验证（阻塞）**：1.2.8 真机安装后启用失败，`hfish.log` 出现 `tgz.go:186: decompress copy err: unexpected EOF` 后 `signal: segmentation fault`，HFish 本体反复崩溃、14433 始终未监听，与转发/回环逻辑无关。需先重新获取官方 3.3.6 安装包并确认本体能正常启动，再验证 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433`。
-
-## [1.2.8] - 2026-12-31
-
-### 变更
-
-- **管理台改为「回环 + 前置转发」形态**：1.2.7 把 `web_addr` 绑到本机默认路由网卡的 IPv4（如 `192.168.32.61:4433`），虽消除了 IPv6 暴露，但换 IP / DHCP 续租 / 多网卡 / 容器网桥 / 平台从其它地址探测时管理台会直接不可达，属设计缺陷。本版让 HFish 自身只绑回环 `127.0.0.1:14433`（`HFISH_WEB_INNER_PORT = HFISH_WEB_PORT + 10000`），对外 `4433` 由新增的包内 `scripts/hfish_forward.py` 前置转发进程绑 `0.0.0.0:4433` 提供。
-- 结果：`ss -lnt` 上只有 IPv4 通配 `0.0.0.0:4433` 与 IPv4 回环 `127.0.0.1:14433`，不含任何 IPv6 监听；本机任意 IPv4 地址、`127.0.0.1`、多网卡、换 IP 均可访问管理台。
-- `scripts/hfish_forward.py` 只用 Python 标准库（`socket.AF_INET`、多线程双向 pump、`TCP_NODELAY`、`SO_REUSEADDR`），支持 `--listen` / `--target` / `--pid-file`，收到 `SIGTERM` / `SIGINT` 时退出并清理 pid 文件；设备上已有常驻 `python3`，不新增依赖应用。
-- `common.sh` 新增 `HFISH_WEB_INNER_PORT`、`HFISH_FORWARD_PID`、`HFISH_FORWARD_LOG`，以及 `hfish_web_forward_addr()`、`hfish_python_bin()`、`hfish_forward_script()`、`hfish_forward_pid()`、`hfish_forward_start()`、`hfish_forward_stop()`；`hfish_web_listen_addr()` 固定返回回环地址。
-- `cmd/main` 托管转发进程生命周期：`start_app` 先等回环 `14433` 就绪再拉起对外转发（30 秒窗口），`stop_app` 先停转发再停 HFish，`status_app` 同时要求对外端口监听与转发 pid 存在，`preflight` 启动前回收遗留转发进程并分别检查对外 / 内部端口占用。
-- 启动失败区分「HFish 回环未就绪」与「对外转发未就绪」，各自给出实际监听与日志路径（`forward.log` / `info.log` / `install-debug.log`）。
-- `hfish_diag_ports()`、`hfish_diag_commands()`、`hfish_net_check.sh`、`cmd/config_callback`、`cmd/install_callback` 的端口快照、诊断与提示同步纳入内部端口与转发进程，文案统一为「回环 + 前置转发」口径。
-- `api_addr` 与本机节点通信端口 `4434` 行为不变，内置节点上报地址仍为 `https://<本机 IPv4>:4434`。
-
-### 验证
-
-- 12 个生命周期脚本 `bash -n` 通过；`hfish_forward.py` 语法检查通过；两份 `common.sh` 逐字节一致（`3a57ed6f453f7cfac00723cb3a93c8645c9303e4cb2d8607f21d8c47670f74b4`）。
-- `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致。
-- 包内 `cmd/*` 与 `app.tgz` 内脚本与源码逐字节一致，CRLF=0，包内无 `__pycache__` 残留。
-- 成品 `HFishLite1.2.8.fpk`，141,836 字节，SHA256 `f1af0136dcaef6b7de50c9f73d3d600908e241e6352227554cec067fdab49561`。
-- **待真机验证**：需安装本版后确认 `ss -lnt` 中 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433`，从 `127.0.0.1` 与各本机 IPv4 访问管理台均正常，平台健康检查与内置节点上报正常，停止应用后 `forward.pid` 与 4433 均释放。
-
-## [1.2.7] - 2026-12-30
-
-### 变更
-
-- **修复管理台 4433 仍暴露 v6 的问题**：1.2.6 写 `web_addr = "0.0.0.0:4433"` 时，HFish 把通配 host 归一成空 host（`server.log` 记作 `server[:4433]`），Go 用 `:4433` 建立 AF_INET6 双栈 socket，`ss -lnt` 显示 `*:4433`，与 `net.ipv6.bindv6only=0` 的内核默认值叠加后 v6 依然对外可达。本版 `hfish_web_listen_addr()` 的自动分支改取 `hfish_primary_ipv4()`，写出 `192.168.32.61:4433` 这类本机网卡 IPv4，只监听 IPv4。
-- 管理台与节点通信口径统一：`web_addr`、`api_addr` 都取本机默认路由网卡的 IPv4，安装、启动、升级三个阶段取值一致；取不到本机 IPv4 时仍回退 `0.0.0.0:4433` / `0.0.0.0:4434`，并沿用内置节点自愈段校正 `clients.server_addr`。
-- `cmd/main` 的 preflight 与启动失败提示同步为「本机网卡 IPv4 优先，`0.0.0.0:端口` 仍合法」的口径。
-
-### 验证
-
-- 7 个脚本 `bash -n` 通过；两份 `common.sh` 逐字节一致；`wizard/install` JSON 合法，包内无 `wizard/config`。
-- `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`9a0350f6d7204a775d3d6afec064d6c4`）。
-- 包内 `cmd/*` 与 `app.tgz` 内 `scripts/*.sh` 与源码逐字节一致，CRLF=0。
-- 成品 `HFishLite1.2.7.fpk`，133,951 字节，SHA256 `631f13060ae15df0182d6d4bdda7f9466f4ce28fba6de1c12bc5da78ea70cb80`。
-- **待真机验证**：设备上尚未安装本版。绑定具体 IPv4 后，若平台健康检查是从 `127.0.0.1` 探测 4433，会出现「端口有监听但平台判定不可用」，需要在真机确认后再发布。
-
-## [1.2.6] - 2026-12-30
-
-### 变更
-
-- **修复更新后内置节点显示离线**：节点通信 `api_addr` 不再写 `0.0.0.0:4434`，改为绑定本机默认路由网卡的 IPv4（如 `192.168.32.61:4434`）。HFish 3.3.6 用 `https://127.0.0.1` 与 `api_addr` 拼内置节点上报地址，写通配地址会拼成 `127.0.10.0.0.0` 这类无法解析的主机，内置节点因此显示离线。
-- 新增 `hfish_primary_ipv4()`：按 `ip -4 route get 1.1.1.1` → `ip -4 route show default` → 网卡 IPv4 列表的顺序取本机地址；取不到时才回退 `0.0.0.0:4434`。
-- 内置节点上报地址期望值统一为 `https://<本机 IPv4>:4434`，安装、启动、升级三个阶段都会校正 `clients.server_addr`。
-- **应用改为只监听 IPv4**：删除安装向导的「网络监听」步骤（含勾选框与两条提示）与应用设置中的网络开关；管理台 4433 绑定 IPv4 通配，节点通信 4434 绑定本机网卡 IPv4。
-- 监听地址校验只接受 `IP:端口`、`:端口`、`0.0.0.0:端口` 三种形态，拒绝方括号与非本机地址；启动失败提示改为仅 IPv4 口径。
-- 1.2.3–1.2.5 为内部迭代版本，未单独对外发布；本版在 1.2.5 基础上合并发布。
-
-### 验证
-
-- 7 个脚本 `bash -n` 全部通过；`wizard/install` JSON 合法；包内无 `wizard/config`。
-- 包内 `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`98a5c546d137eeb376d5086766431253`）。
-- 包内 `cmd/*` 与 `app.tgz` 内 `scripts/*.sh` 均与源码逐字节一致，CRLF 计数 0。
-- 成品 `HFishLite1.2.6.fpk`，133,689 字节，SHA256 `6e15548c63c2f3e4142e72635e44f8c5f039cd9cc8ee8e190ffd49f2ac55a4e8`。
+- 14 个 shell 脚本 `bash -n` 全部通过，失败 0。
+- 向导 JSON 3 个文件均可解析（`install` 3 步 / `upgrade` 2 步 / `uninstall` 1 步）。
+- 包内 `META-INF/checksums.json` 19/19 一致（SHA256）；`manifest.checksum` = `app.tgz` MD5（`ef19d2436177d3f0b54bfec02eb470d8`）。
+- 成品 `HFishLite1.2.4.fpk`，136,388 字节，SHA256 `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A`。
 
 ## [1.2.2] - 2026-12-30
 

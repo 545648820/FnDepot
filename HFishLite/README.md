@@ -7,30 +7,31 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用标识 `appname` | `HFishLite` |
-| 当前版本 | 1.2.9 |
+| 当前版本 | 1.2.4 |
 | 架构 | `all`（安装时按 `uname -m` 取官方 `linux-amd64` 或 `linux-arm64` 安装包） |
-| 服务端口 | 4433（Web 管理台，HTTPS，对外由前置转发进程监听 `0.0.0.0:4433`）；4434（节点通信，由 HFish 自身监听，`manifest` 不声明）；两者均只监听 IPv4，HFish 自身只绑回环 `127.0.0.1:14433` |
+| 服务端口 | 4433（Web 管理台，HTTPS，由 HFish 自身监听）；4434（节点通信，同样由 HFish 自身监听，`manifest` 不声明）；是否监听 IPv6 由安装向导勾选框决定，默认只监听 IPv4 |
 | 运行身份 | `run-as=root`（仅安装/卸载系统集成等特权步骤，与包内 `config/privilege` 一致）；管理台与业务进程以应用专属低权限用户 `HFishLite` 运行，启动前回收 root 残留并拒绝以 UID 0 启动 |
 | 数据目录 | `/var/apps/HFishLite/var/hfish`，软链接到 `/usr/share/hfish` |
-| 最低系统版本 | `1.1.3` |
+| 最低系统版本 | `0.0.1` |
 | 桌面入口 | HTTPS 直连 `https://<NAS 地址>:4433/web/`（不接入飞牛统一网关） |
-| 安装包 | `HFishLite1.2.9.fpk`，139,496 字节；SHA256 `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3` |
+| 安装包 | `HFishLite1.2.4.fpk`，136,388 字节；SHA256 `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A` |
 
-## 安装包来源（1.2.9 起）
+## 安装包来源
 
-- HFish 版本号（`3.3.6`）与官方下载地址前缀（`https://hfish.cn-bj.ufileos.com`）由应用内置，安装与升级向导**只做只读展示、不提供输入框**，两项各自与标签同一行显示，用户无法修改。
-- 平台向导字段类型只有 `text / password / radio / checkbox / select / switch / tips`，没有 `disabled` / `readonly` / 布局属性，因此「不可修改 + 与标签同行」用一行 `tips` 实现，固定值同时写死在 `common.sh`（`HFISH_DEFAULT_VERSION` / `HFISH_DEFAULT_BASE`）。
-- 「本地安装包路径」（原 `wizard_package_path`）输入项已删除，离线包安装通道一并移除：安装与升级只从官方源下载，主源不可达时自动回退官方备用源（`hfish.cn-sh2.ufileos.com`、`hfish-1253374531.cos.ap-shanghai.myqcloud.com`），全部失败才中止并给出逐源原因。
+安装向导与升级向导的「安装包来源」提供三个可填字段：
 
-## 网络监听（1.2.8 起）
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `wizard_hfish_version`「HFish 版本号」 | `3.3.6` | 按 `hfish-<版本号>-linux-<架构>.tgz` 拼包名，只填三段数字、不带 v 前缀或后缀；版本不存在会 404，失败地址见 `install-debug.log` |
+| `wizard_download_base`「官方下载地址前缀」 | `https://hfish.cn-bj.ufileos.com` | 按「前缀/包名」拼下载地址，只写到目录层级、不带文件名或结尾斜杠；主源不可达时自动切换官方备用源（`hfish.cn-sh2.ufileos.com`、`hfish-1253374531.cos.ap-shanghai.myqcloud.com`），全部失败才中止并给出逐源原因 |
+| `wizard_package_path`「本地安装包路径（可选，优先于联网下载）」 | 空 | 填 NAS 上的官方包绝对路径即可离线安装；须先用「文件管理」上传，架构需匹配（`x86_64` 用 `amd64`，`aarch64` 用 `arm64`）；留空、路径不存在或不可读时自动联网下载 |
 
-- 应用只监听 IPv4：`ss -lnt` 上只有 IPv4 通配（`0.0.0.0:4433`）与 IPv4 回环（`127.0.0.1:14433`），不含任何 IPv6 监听。
-- 管理台分两段：HFish 自身只绑回环 `127.0.0.1:14433`（`web_addr`），对外 `4433` 由包内 `scripts/hfish_forward.py` 前置转发进程绑 `0.0.0.0:4433` 提供。
-- 这样同时满足「只监听 IPv4」与「任意 IPv4 地址可达」：本机任意网卡地址、`127.0.0.1`、多网卡、换 IP / DHCP 续租、容器网桥、平台健康检查都能访问管理台，不存在 1.2.7 绑死某块网卡后换址即不可达的问题。
-- 转发进程与 HFish 使用同一个专属低权限用户，由 `cmd/main` 托管：先等回环端口就绪再开对外入口，停止时先关对外入口再停后端；异常退出遗留的转发进程在启动前自动回收。
-- 安装向导与应用设置均不提供网络开关。
-- `api_addr` 取本机默认路由网卡 IPv4 是内置节点的要求：HFish 用 `https://127.0.0.1` 与 `api_addr` 拼内置节点上报地址，写 `0.0.0.0` 会拼成 `127.0.10.0.0.0` 这类无法解析的主机，节点显示离线。
-- 期望上报地址统一为 `https://<本机 IPv4>:4434`，安装、启动、升级三个阶段都会校正内置节点的 `server_addr`。
+## 网络监听
+
+- 是否监听 IPv6 由安装向导「网络监听」步骤的勾选框（`wizard_enable_ipv6`，默认关闭）决定：不勾选只监听 IPv4，勾选后同时监听 IPv4 与 IPv6。安装完成后没有运行设置页可改，需要调整只能在应用中心重装并在向导中重新选择。
+- 监听地址固定为「自动（全部网卡）」：`config.toml` 的 `web_addr` 恒为 host 留空写法，向导与应用设置均不提供网卡选择，需要限定访问来源请用系统防火墙或上游安全策略。
+- 节点通信 `api_addr` 恒为 host 留空的 `.:4434`，与 IPv6 开关无关：HFish 3.3.6 用 `"https://127.0.0.1" + api_addr` 拼接内置节点上报与登录地址，`api_addr` 若带 host（`0.0.0.0` 或具体 IPv4）会被直接拼在 `127.0.0.1` 之后形成无法解析的主机名，导致内置节点永久离线。
+- 端口固定：管理台 4433（`manifest.service_port` 声明并检测），节点通信 4434（由 HFish 自身监听，需从外部访问请在防火墙放行）。
 
 ## 安装后
 
@@ -39,23 +40,12 @@
 3. 节点通信使用 4434 端口。`manifest` 仅声明管理台 4433，4434 由 HFish 自身监听，若需从外部访问请在系统防火墙中放行。
 4. 安装阶段默认联网下载官方安装包；也可在安装向导「安装包来源」填本地包绝对路径（须先用「文件管理」把官方包上传到 NAS，再粘贴路径，架构需匹配）。下载或本地包失败时按原因分类（域名解析、证书校验、HTTP 状态、超时、体积、目录结构、ELF 架构等）写入 `/var/apps/HFishLite/var/install-debug.log`，并自动回退备用下载源与 `wget` 通道。
 
-## 运行设置（应用设置 → 运行设置 → 网络监听）
+## 应用设置
 
-页面只有一个步骤「网络监听」，只有一项可控字段，另有 3 条说明。
-
-| 字段 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-
-呈现与行为：
-
-- **同行**：勾选框与其标签处于同一行，不再出现「标签独占一行、控件另起一行」。安装向导「网络监听」步骤与本页形态一致。
-- **只读态单一状态**：应用设置只读态只显示当前状态一个标签——勾选显示「开启」，未勾选显示「关闭」，不再并列两个状态。标签样式的亮/灰由客户端渲染决定，应用侧无颜色字段。
-- **监听地址固定**：管理台 `web_addr` 恒为回环 `127.0.0.1:14433`，对外 `4433` 由前置转发进程提供；安装向导与本页均不展示该字段，也不提供手动填写。需要限定访问来源请用系统防火墙或上游安全策略。
-- **端口固定**：管理台 4433（`manifest.service_port` 声明并检测），节点通信 4434（由 HFish 自身监听，需从外部访问请在防火墙放行）。
+1.2.4 起应用设置**不再提供「运行设置」页面**，不提供 IPv6 开关等配置项。安装完成后无法在应用设置中调整监听参数，需要变更请在应用中心重装并重新选择向导选项；监听地址、端口与 `api_addr` 的取值规则见上节「网络监听」。
 
 补充（实现约束，不随界面变化）：
 
-- 节点通信地址 `api_addr` 恒为本机默认路由网卡的 IPv4（`<IP>:4434`）：HFish 3.3.6 用 `"https://127.0.0.1" + api_addr` 拼接内置节点上报与登录地址，写成 `0.0.0.0` 会拼出无法解析的地址导致内置节点永久离线，故不随任何选项变化。
 - `hfish_validate_bind`、`hfish_inject_bind_options` 与启动自愈等逻辑保留在代码中作为兜底，1.1.9 起不再参与界面展示。
 
 ## 低端口蜜罐与「蜜罐部分离线」
@@ -64,13 +54,8 @@
 
 ## 版本历史
 
-- 1.2.9（2026-12-31）：安装/升级向导的「HFish 版本号」与「官方下载地址前缀」改为内置固定值、只读同行展示；删除「本地安装包路径」及其离线包安装通道
-  - `wizard/install`、`wizard/upgrade` 两个字段由 `text` 改为一行 `tips`（`HFish 版本号：3.3.6`、`官方下载地址前缀：https://hfish.cn-bj.ufileos.com`），字段与 `rules` 一并删除，向导不再产出 `wizard_hfish_version` / `wizard_download_base` / `wizard_package_path`。
-  - `common.sh` 的 `hfish_resolve_version` / `hfish_resolve_base` 改为直接返回 `HFISH_DEFAULT_VERSION` / `HFISH_DEFAULT_BASE`，两份 `common.sh` 保持逐字节一致；诊断日志中的向导字段改为固定值标注。
-  - `hfish_install.sh` 删除 `resolve_local_package` 与「离线包优先」分支，`acquire_package` 改为「缓存复用 → 官方源/备用源联网下载」；`cmd/install_init`、`cmd/upgrade_init` 同步删除本地包校验并改用固定值文案。
-  - `manifest` 升级到 `1.2.9`，`desc` 与 `changelog` 同步；成品 `HFishLite1.2.9.fpk`，139,496 字节，SHA256 `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3`。
-- 1.2.8（2026-12-31）：管理台改为「回环 + 前置转发」，同时满足只监听 IPv4 与全部 IPv4 地址可达；新增 `scripts/hfish_forward.py` 前置转发进程；启动、停止、状态三处托管转发进程
-
+- 1.2.4（2026-12-30）：移除应用设置中的「运行设置」页面；安装向导「网络监听」保留 IPv6 勾选框（默认不勾选，仅监听 IPv4，勾选后同时监听 IPv4 与 IPv6）；监听地址固定为自动（全部网卡），端口与其余脚本逻辑未改动；如需在安装后调整 IPv6，可在应用中心重装并重新选择
+  - 应用设置不再提供 IPv6 开关等配置项，`manifest` 的 `desc` 与 `changelog` 同步；成品 `HFishLite1.2.4.fpk`，136,388 字节，SHA256 `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A`。
 ### 1.2.2（2026-12-30）
 
 - 内容与 1.2.1 完全一致（逐字节相同），仅递增版本号并重新构建、重新签名，用于区分 1.2.1 的构建产物。
@@ -161,35 +146,32 @@
 
 本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本未在仓库中提供安装包。
 
-## 测试状态（1.2.9）
+## 测试状态（1.2.4）
+
 | 验证项 | 结果 |
 | --- | --- |
-| 生命周期脚本语法检查（`bash -n`） | 通过，失败 0（12 个脚本） |
-| 打包前自检 `tools/check_wizard.py` | 6 项通过，0 项警告，0 项失败（`install` 2 步 / 0 字段、`upgrade` 2 步 / 0 字段、`uninstall` 1 步 / 1 字段、`wizard/config` 未提供） |
-| 向导字段残留检查 | 脚本内已无 `wizard_hfish_version`、`wizard_download_base`、`wizard_package_path` 引用 |
-| 向导 JSON 合法性 | 4 个文件均可解析 |
-| 包内 `META-INF/checksums.json` 逐文件校验 | 19/19 一致 |
-| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5 |
+| 生命周期脚本语法检查（`bash -n`） | 通过，失败 0（14 个 shell 脚本） |
+| 向导 JSON 合法性 | 3 个文件均可解析（`install` 3 步 / `upgrade` 2 步 / `uninstall` 1 步） |
+| 包内 `META-INF/checksums.json` 逐文件校验 | 19/19 一致（SHA256） |
+| `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5（`ef19d2436177d3f0b54bfec02eb470d8`） |
 | 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256` |
-| 真机验证 | **未完成（阻塞）**：1.2.8 真机安装后启用失败，`hfish.log` 为 `tgz.go:186: decompress copy err: unexpected EOF` 后 `signal: segmentation fault`，HFish 本体反复崩溃无法监听 14433，与本包转发/回环逻辑无关；1.2.9 需在重新获取官方 3.3.6 安装包、确认本体可正常启动后，再验证 `ss -lnt` 中 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433` |
+| 真机验证 | 未验证：本包为回滚产物，尚未在真机安装；安装后应确认 `ss -lnt` 中 4433、4434 均已监听，管理台可登录，内置节点在线 |
 
 ## 安装包
+
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
-| `HFishLite1.2.9.fpk` | 139,496 字节 | `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3` |
-| `HFishLite1.2.8.fpk` | 141,836 字节 | `f1af0136dcaef6b7de50c9f73d3d600908e241e6352227554cec067fdab49561` |
+| `HFishLite1.2.4.fpk` | 136,388 字节 | `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A` |
 | `HFishLite1.2.2.fpk` | 136,418 字节 | `ea8e52d68886eea17993ef6f183314bad97449c055f5b33a0900dbcd3fd0c25d` |
 | `HFishLite1.2.1.fpk` | 136,740 字节 | `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6` |
 | `HFishLite1.2.0.fpk` | 136,657 字节 | `e5d5dfb51f65084ff463472a9178c5e7f36a2d7f8cb30b647416d923287c009f` |
 
-> 1.2.9 之前各包保留在构建目录，可用于回滚：`HFishLite1.1.9.fpk`（136,572 字节）、`HFishLite1.1.8.fpk`（136,855 字节）、`HFishLite1.1.7.fpk`（136,319 字节）。
-
 ## 校验
 
-- 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`（与 `HFish` 应用同一开发者证书）。
-- `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（1.2.9 为 `e2d03c310f0b0983be5110c051006cbd`）。
+- 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `d7c214f2e6e0b5ce3a2f1973534ed347388291f7ce2fdda01002dd424ec108d9`。
+- `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（1.2.4 为 `ef19d2436177d3f0b54bfec02eb470d8`）。
 - 包内 `app.tgz` 顶层为 `config`、`scripts`、`ui`，不含统一网关文件。
-- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.9`、`service_port=4433`、`os_min_version=1.1.3`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
+- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.4`、`service_port=4433`、`os_min_version=0.0.1`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
 
 ## 源码
 
@@ -200,7 +182,7 @@ FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一
 ## 构建
 
 ```text
-fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.9.fpk
+fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.4.fpk
 ```
 
 打包成功后不得再修改包内文件；应用内容变化必须递增版本并重新构建。
