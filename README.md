@@ -18,10 +18,9 @@
 | 应用 | 应用标识 | 最新版本 | 架构 | 服务端口 | 源码 | 详情 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 证件号生成器 | `zjhsql` | 1.2.7 | all（x86_64 / aarch64 全功能） | 23180 | [id-number-generator](https://github.com/w5456448820/id-number-generator) | [README](zjhsql/README.md) |
-| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | [HFish/src](HFish/src/README.md)（FPK 工程，已入库；官方二进制不入库） | [README](HFish/README.md) |
+| HFish 蜜罐 | `HFish` | 1.0.0 | all（x86_64 / aarch64，包内双架构原生程序） | 4433 | 已废弃，后续不在更新 | [README](HFish/README.md) |
 | HFish 蜜罐（轻量版） | `HFishLite` | 1.1.7 | all（安装时按架构取官方 linux-amd64 / linux-arm64 安装包） | 4433 | [HFishLite/src](HFishLite/src/README.md)（FPK 工程，已入库） | [README](HFishLite/README.md) |
 
-- 应用源仓库（飞牛版本）：<https://github.com/w5456448820/FnDepot>。
 - 应用标识即 `appname`，需与安装包 `manifest` 中的 `appname` 完全一致（区分大小写）。
 - 应用详情（功能说明、版本历史、构建方法与校验值）见对应应用目录内的 `README.md`。
 
@@ -45,16 +44,7 @@
     ├── README.md                     # 应用详情：说明 / 版本历史 / 构建 / 校验
     ├── zjhsql-1.2.7-all.fpk          # 当前版本（开发者证书签名包）
     ├── icon.png
-    ├── previews/                     # 预览图：750 × 1624 px（手机竖屏），PNG，单张 < 5 MB
-    │   ├── preview_1_page.png            # 首页生成选项（750×1624）
-    │   ├── preview_2_dropdown.png        # 自定义下拉候选面板（750×1624）
-    │   ├── preview_3_generate.png        # 生成结果输出（750×1624）
-    │   ├── preview_4_biz.png             # 企业类三号（统一社会信用代码 / 注册号 / 组织机构代码）（750×1624）
-    │   ├── preview_5_phone_bank.png      # 手机号码与银行卡号（750×1624）
-    │   ├── preview_6_photo.png           # 居民身份证件照生成（750×1624）
-    │   ├── preview_7_update.png          # 数据来源与联网更新（750×1624）
-    │   ├── preview_8_about.png           # 关于弹窗（750×1624）
-    │   └── preview_9_checkupdate.png     # 检查更新弹窗（750×1624）
+    ├── previews/                     # 预览图：750 × 1624 px（手机竖屏），PNG，单张 < 5 M
     ├── history/                      # 历史版本归档（版本明细见 zjhsql/README.md）
     └── src/                          # 打包源码（飞牛 FPK 工程，见 src/README.md）
         ├── manifest
@@ -73,16 +63,8 @@
     ├── README.md                  # 应用说明、运行设置字段与选项、版本历史、测试状态与校验
     ├── CHANGELOG.md               # 应用级变更记录
     ├── HFishLite1.1.7.fpk         # 当前版本安装包（136,319 B，随仓库发布，同时作为 Release HFishLite-v1.1.7 资产）
-    ├── HFishLite1.1.6.fpk         # 历史版本安装包（136,379 B）
-    ├── HFishLite1.1.5.fpk         # 历史版本安装包（135,925 B，同时作为 Release v1.1.5 资产）
-    ├── HFishLite1.1.2.fpk         # 历史版本安装包（134,132 B，同时作为 Release v1.1.2 资产）
-    ├── HFishLite1.1.0.fpk         # 历史版本安装包（133,327 B，同时作为 Release v1.1.0 资产）
-    ├── HFishLite1.0.9.fpk         # 历史版本安装包（137,538 B，同时作为 Release v1.0.9 资产）
     ├── icon.png                   # 应用图标（256 × 256 PNG）
     ├── previews/                  # 预览图：PNG，单张 < 5 MB
-    │   ├── preview_1_network.png  # 安装向导「网络监听」页面（2880×1824）
-    │   ├── preview_2_uninstall.png # 「卸载确认」页面（2880×1824）
-    │   └── preview_3_settings.png # 应用设置「网络监听」页面（2880×1824）
     └── src/                       # 打包源码（飞牛 FPK 工程，见 src/README.md）
         ├── manifest
         ├── cmd/  config/  wizard/

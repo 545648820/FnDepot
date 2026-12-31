@@ -1,7 +1,7 @@
 {
   "schema_version": "2",
   "source_info": {
-    "name": "zjhsql 应用源",
+    "name": "w545648820应用源",
     "author": "w5456448820",
     "homepage": "https://github.com/w5456448820/FnDepot",
     "description": "个人维护的飞牛 fnOS 第三方应用源，仅收录自研并实测通过的应用；仓库按应用分类分目录组织，客户端可按分类筛选浏览。"
@@ -270,7 +270,7 @@
     },
     "HFish": {
       "display_name": "HFish 蜜罐",
-      "desc": "微步在线 HFish 威胁情报蜜罐集群管理系统（3.3.6）的 fnOS 打包版本，安装包内置 x86_64 与 ARM64 原生程序，安装时按设备架构自动选择。Web 管理台走 HTTPS 4433，节点通信使用 4434；默认账号 admin / HFish2021，首次登录后请立即修改。以 root 运行以满足蜜罐监听 1024 以下端口的需要，运行数据保存在 /var/apps/HFish/var/hfish 并软链接到 /usr/share/hfish。不接入飞牛统一网关，桌面入口与浏览器访问均为 HTTPS 4433 直连。仅限自有网络或已获授权的防护与安全测试场景使用。",
+      "desc": "已废弃，后续不再更新。",
       "platform": [
         "all"
       ],
