@@ -8,7 +8,7 @@
       },
       {
         "type": "tips",
-        "helpText": "安装要点：①应用所在存储至少预留 1024MB；②NAS 需可访问官方下载源，内网或离线环境请先在「文件管理」上传安装包，下一步粘贴其绝对路径。"
+        "helpText": "安装要点：①应用所在存储至少预留 1024MB；②NAS 需能访问官方下载源 hfish.cn-bj.ufileos.com，下载中断或失败会中止安装，逐次原因见 install-debug.log。"
       },
       {
         "type": "tips",
@@ -20,48 +20,20 @@
     "stepTitle": "安装包来源",
     "items": [
       {
-        "type": "text",
-        "field": "wizard_hfish_version",
-        "label": "HFish 版本号",
-        "initValue": "3.3.6",
-        "rules": [
-          {
-            "required": true,
-            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-            "message": "请填写形如 3.3.6 的三段数字版本号"
-          }
-        ]
+        "type": "tips",
+        "helpText": "HFish 版本号：3.3.6"
       },
       {
         "type": "tips",
-        "helpText": "下载包名按 hfish-<版本号>-linux-<架构>.tgz 拼接，默认 3.3.6 为已验证适配版本。只填三段数字，不带 v 前缀或后缀；版本不存在会 404，失败地址见 install-debug.log。"
-      },
-      {
-        "type": "text",
-        "field": "wizard_download_base",
-        "label": "官方下载地址前缀",
-        "initValue": "https://hfish.cn-bj.ufileos.com",
-        "rules": [
-          {
-            "required": true,
-            "pattern": "^https?://[^\\s]+$",
-            "message": "请填写 http(s) 开头的地址，例如 https://hfish.cn-bj.ufileos.com"
-          }
-        ]
+        "helpText": "版本号由本应用内置并已验证适配，向导不提供修改入口；下载包名按 hfish-<版本号>-linux-<架构>.tgz 拼接，三段数字、不带 v 前缀或后缀。"
       },
       {
         "type": "tips",
-        "helpText": "按「前缀/包名」拼接下载地址，默认官方源可直接使用。只写到目录层级，不带文件名或结尾斜杠；不可达时自动切换官方备用源，全部失败才中止。"
-      },
-      {
-        "type": "text",
-        "field": "wizard_package_path",
-        "label": "本地安装包路径（可选，优先于联网下载）",
-        "initValue": ""
+        "helpText": "官方下载地址前缀：https://hfish.cn-bj.ufileos.com"
       },
       {
         "type": "tips",
-        "helpText": "应用中心「手动安装」只能选择 FPK 本身，选不到这个约 118MB 的官方包。请先用「文件管理」把包上传到 NAS（手机/电脑可经网页或共享上传），再粘贴其绝对路径，如 /vol1/1000/hfish-3.3.6-linux-amd64.tgz。架构须匹配（x86_64 用 amd64，aarch64 用 arm64）；留空、路径不存在或不可读时自动联网下载。"
+        "helpText": "前缀同样内置固定，按「前缀/包名」拼接下载地址，只到目录层级、不带文件名或结尾斜杠；主源不可达时自动切换官方备用源，全部失败才中止。"
       }
     ]
   }

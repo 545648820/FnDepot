@@ -4,7 +4,7 @@
     "items": [
       {
         "type": "tips",
-        "helpText": "升级会按所选版本重新获取官方安装包（联网下载或指定本地包），覆盖程序文件并重新执行官方 install.sh；config.toml、数据库、日志与蜜罐配置保留。升级期间 HFish 短暂停止，完成后由应用中心重新启动。"
+        "helpText": "升级会按内置固定的 HFish 版本重新从官方源获取安装包，覆盖程序文件并重新执行官方 install.sh；config.toml、数据库、日志与蜜罐配置保留。升级期间 HFish 短暂停止，完成后由应用中心重新启动。"
       }
     ]
   },
@@ -12,31 +12,20 @@
     "stepTitle": "目标版本",
     "items": [
       {
-        "type": "text",
-        "field": "wizard_hfish_version",
-        "label": "HFish 版本号",
-        "initValue": "3.3.6",
-        "rules": [
-          {
-            "required": true,
-            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-            "message": "请填写形如 3.3.6 的三段数字版本号"
-          }
-        ]
+        "type": "tips",
+        "helpText": "HFish 版本号：3.3.6"
       },
       {
         "type": "tips",
-        "helpText": "决定下载的官方包名并写入版本标记，默认 3.3.6 为已验证适配版本。只填三段数字，不要带 v 前缀或后缀；官方不存在的版本会 404。降级可能导致程序与既有数据库不兼容，建议先做快照。"
-      },
-      {
-        "type": "text",
-        "field": "wizard_package_path",
-        "label": "本地安装包路径（可选，优先于联网下载）",
-        "initValue": ""
+        "helpText": "版本号由本应用内置并已验证适配，向导不提供修改入口；升级只按该版本下载官方包，包名按 hfish-<版本号>-linux-<架构>.tgz 拼接。降级可能导致程序与既有数据库不兼容，如需回退请先做快照。"
       },
       {
         "type": "tips",
-        "helpText": "可选。先用「文件管理」把官方包上传到 NAS（手机/电脑也可通过网页或共享上传），再填写其路径，如 /vol1/1000/hfish-3.3.6-linux-amd64.tgz；升级向导暂无文件选择按钮，请复制路径后粘贴。须绝对路径；文件缺失或不可读时自动回退联网下载。包版本需与上方一致，架构需匹配：x86_64 用 amd64，aarch64 用 arm64。"
+        "helpText": "官方下载地址前缀：https://hfish.cn-bj.ufileos.com"
+      },
+      {
+        "type": "tips",
+        "helpText": "前缀同样内置固定，主链按「前缀/包名」拼接；主源不可达时自动切换官方备用源，全部失败才中止并给出逐源原因。"
       }
     ]
   }

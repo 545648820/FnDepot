@@ -327,6 +327,18 @@
       "is_docker": false,
       "service_port": "4433",
       "releases": {
+        "1.2.9": {
+          "changelog": "1.2.9：① 安装与升级向导的「HFish 版本号」（3.3.6）与「官方下载地址前缀」（https://hfish.cn-bj.ufileos.com）改为应用内置固定值，向导不再提供输入框、只做只读展示，两项各自与标签在同一行显示，用户无法修改；② 平台向导字段类型只有 text / password / radio / checkbox / select / switch / tips，没有 disabled / readonly 与布局属性，因此「不可修改 + 与标签同行」用一行 tips 实现，固定值同时写死在 common.sh 的 HFISH_DEFAULT_VERSION / HFISH_DEFAULT_BASE，hfish_resolve_version 与 hfish_resolve_base 直接返回固定值，两份 common.sh 保持逐字节一致；③ 删除「本地安装包路径」（原 wizard_package_path）输入项及离线包安装通道，安装与升级只从官方源下载，主源不可达时自动回退官方备用源，全部失败才中止并给出逐源原因，require_commands 缺少 curl / wget 的提示与 cmd/install_init、cmd/upgrade_init 的失败文案同步改写；④ 安装须知与升级说明重写为固定版本、按架构从官方源下载约 118MB 包、低权限用户运行、4433 / 4434、NAS 需能访问官方源、下载中断即中止等要点；⑤ 回环 + 前置转发、4434 节点通信与低端口蜜罐行为不变。",
+          "updated_at": "2026-12-31T10:11:50+08:00",
+          "os_min_version": "0.0.1",
+          "packages": {
+            "all": {
+              "download_url": "HFishLite/HFishLite1.2.9.fpk",
+              "sha256": "8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3",
+              "size": 139496
+            }
+          }
+        },
         "1.2.8": {
           "changelog": "1.2.8：① 管理台改为「回环 + 前置转发」形态，应用只监听 IPv4：HFish 自身只绑回环 127.0.0.1:14433，对外 4433 由包内 python 转发进程绑 0.0.0.0 提供，ss 上只有 IPv4 通配与 IPv4 回环、不含任何 IPv6 监听，本机任意 IPv4 地址（含 127.0.0.1）都能访问管理台，换 IP、DHCP 续租、多网卡、容器网桥与平台从其它地址探测均不受影响；② 转发进程与 HFish 使用同一个专属低权限用户，启停由生命周期脚本托管：先等 HFish 回环就绪再开对外入口，停止时先关入口再停后端，异常退出遗留的转发进程在启动前自动回收；③ 启动失败时区分「HFish 回环未就绪」与「对外转发未就绪」，分别给出实际监听与日志位置；④ 端口占用预检、监听诊断与状态输出同步纳入内部回环端口；⑤ 安装向导与应用设置均不提供网络开关，节点通信 4434 与低端口蜜罐行为不变。",
           "updated_at": "2026-12-31T09:35:00+08:00",

@@ -7,14 +7,20 @@
 | 项目 | 值 |
 | --- | --- |
 | 应用标识 `appname` | `HFishLite` |
-| 当前版本 | 1.2.8 |
+| 当前版本 | 1.2.9 |
 | 架构 | `all`（安装时按 `uname -m` 取官方 `linux-amd64` 或 `linux-arm64` 安装包） |
 | 服务端口 | 4433（Web 管理台，HTTPS，对外由前置转发进程监听 `0.0.0.0:4433`）；4434（节点通信，由 HFish 自身监听，`manifest` 不声明）；两者均只监听 IPv4，HFish 自身只绑回环 `127.0.0.1:14433` |
 | 运行身份 | `run-as=root`（仅安装/卸载系统集成等特权步骤，与包内 `config/privilege` 一致）；管理台与业务进程以应用专属低权限用户 `HFishLite` 运行，启动前回收 root 残留并拒绝以 UID 0 启动 |
 | 数据目录 | `/var/apps/HFishLite/var/hfish`，软链接到 `/usr/share/hfish` |
 | 最低系统版本 | `1.1.3` |
 | 桌面入口 | HTTPS 直连 `https://<NAS 地址>:4433/web/`（不接入飞牛统一网关） |
-| 安装包 | `HFishLite1.2.8.fpk`，141,836 字节；SHA256 `f1af0136dcaef6b7de50c9f73d3d600908e241e6352227554cec067fdab49561` |
+| 安装包 | `HFishLite1.2.9.fpk`，139,496 字节；SHA256 `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3` |
+
+## 安装包来源（1.2.9 起）
+
+- HFish 版本号（`3.3.6`）与官方下载地址前缀（`https://hfish.cn-bj.ufileos.com`）由应用内置，安装与升级向导**只做只读展示、不提供输入框**，两项各自与标签同一行显示，用户无法修改。
+- 平台向导字段类型只有 `text / password / radio / checkbox / select / switch / tips`，没有 `disabled` / `readonly` / 布局属性，因此「不可修改 + 与标签同行」用一行 `tips` 实现，固定值同时写死在 `common.sh`（`HFISH_DEFAULT_VERSION` / `HFISH_DEFAULT_BASE`）。
+- 「本地安装包路径」（原 `wizard_package_path`）输入项已删除，离线包安装通道一并移除：安装与升级只从官方源下载，主源不可达时自动回退官方备用源（`hfish.cn-sh2.ufileos.com`、`hfish-1253374531.cos.ap-shanghai.myqcloud.com`），全部失败才中止并给出逐源原因。
 
 ## 网络监听（1.2.8 起）
 
@@ -58,6 +64,11 @@
 
 ## 版本历史
 
+- 1.2.9（2026-12-31）：安装/升级向导的「HFish 版本号」与「官方下载地址前缀」改为内置固定值、只读同行展示；删除「本地安装包路径」及其离线包安装通道
+  - `wizard/install`、`wizard/upgrade` 两个字段由 `text` 改为一行 `tips`（`HFish 版本号：3.3.6`、`官方下载地址前缀：https://hfish.cn-bj.ufileos.com`），字段与 `rules` 一并删除，向导不再产出 `wizard_hfish_version` / `wizard_download_base` / `wizard_package_path`。
+  - `common.sh` 的 `hfish_resolve_version` / `hfish_resolve_base` 改为直接返回 `HFISH_DEFAULT_VERSION` / `HFISH_DEFAULT_BASE`，两份 `common.sh` 保持逐字节一致；诊断日志中的向导字段改为固定值标注。
+  - `hfish_install.sh` 删除 `resolve_local_package` 与「离线包优先」分支，`acquire_package` 改为「缓存复用 → 官方源/备用源联网下载」；`cmd/install_init`、`cmd/upgrade_init` 同步删除本地包校验并改用固定值文案。
+  - `manifest` 升级到 `1.2.9`，`desc` 与 `changelog` 同步；成品 `HFishLite1.2.9.fpk`，139,496 字节，SHA256 `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3`。
 - 1.2.8（2026-12-31）：管理台改为「回环 + 前置转发」，同时满足只监听 IPv4 与全部 IPv4 地址可达；新增 `scripts/hfish_forward.py` 前置转发进程；启动、停止、状态三处托管转发进程
 
 ### 1.2.2（2026-12-30）
@@ -150,33 +161,35 @@
 
 本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本未在仓库中提供安装包。
 
-## 测试状态（1.2.8）
+## 测试状态（1.2.9）
 | 验证项 | 结果 |
 | --- | --- |
-| 生命周期脚本语法检查（`bash -n`） | 通过，失败 0 |
-| 打包前自检 `tools/check_wizard.py` | 6 项通过，0 项警告，0 项失败（`install` 3 步 / 4 字段、`config` 1 步 / 1 字段、`uninstall` 1 步 / 1 字段、`upgrade` 2 步 / 2 字段） |
+| 生命周期脚本语法检查（`bash -n`） | 通过，失败 0（12 个脚本） |
+| 打包前自检 `tools/check_wizard.py` | 6 项通过，0 项警告，0 项失败（`install` 2 步 / 0 字段、`upgrade` 2 步 / 0 字段、`uninstall` 1 步 / 1 字段、`wizard/config` 未提供） |
+| 向导字段残留检查 | 脚本内已无 `wizard_hfish_version`、`wizard_download_base`、`wizard_package_path` 引用 |
 | 向导 JSON 合法性 | 4 个文件均可解析 |
 | 包内 `META-INF/checksums.json` 逐文件校验 | 19/19 一致 |
 | `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5 |
 | 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256` |
-| 真机验证 | **未完成**：需安装 1.2.8 后确认 `ss -lnt` 中 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433`，从 `127.0.0.1` 与各本机 IPv4 访问管理台均正常，平台健康检查与内置节点上报正常 |
+| 真机验证 | **未完成（阻塞）**：1.2.8 真机安装后启用失败，`hfish.log` 为 `tgz.go:186: decompress copy err: unexpected EOF` 后 `signal: segmentation fault`，HFish 本体反复崩溃无法监听 14433，与本包转发/回环逻辑无关；1.2.9 需在重新获取官方 3.3.6 安装包、确认本体可正常启动后，再验证 `ss -lnt` 中 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433` |
 
 ## 安装包
 | 文件 | 大小 | SHA256 |
 | --- | --- | --- |
+| `HFishLite1.2.9.fpk` | 139,496 字节 | `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3` |
 | `HFishLite1.2.8.fpk` | 141,836 字节 | `f1af0136dcaef6b7de50c9f73d3d600908e241e6352227554cec067fdab49561` |
 | `HFishLite1.2.2.fpk` | 136,418 字节 | `ea8e52d68886eea17993ef6f183314bad97449c055f5b33a0900dbcd3fd0c25d` |
 | `HFishLite1.2.1.fpk` | 136,740 字节 | `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6` |
 | `HFishLite1.2.0.fpk` | 136,657 字节 | `e5d5dfb51f65084ff463472a9178c5e7f36a2d7f8cb30b647416d923287c009f` |
 
-> 1.1.9 及更早的包保留在构建目录，可用于回滚：`HFishLite1.1.9.fpk`（136,572 字节）、`HFishLite1.1.8.fpk`（136,855 字节）、`HFishLite1.1.7.fpk`（136,319 字节）。
+> 1.2.9 之前各包保留在构建目录，可用于回滚：`HFishLite1.1.9.fpk`（136,572 字节）、`HFishLite1.1.8.fpk`（136,855 字节）、`HFishLite1.1.7.fpk`（136,319 字节）。
 
 ## 校验
 
 - 使用上传证书 `developer.crt`（`CN=fnOS Development: dev_aecd7fd6fb (2135577404), OU=P1, O=fnOS`，签发者 `fnOS App Center CA`）签名，`META-INF/signature.json` 算法 `RSA-SHA256`，证书 SHA256 `7634a2937b7b460162d9cc03919f8e5cb357e1b4b4c391ee6c70df3aa4e4a70e`（与 `HFish` 应用同一开发者证书）。
-- `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致。
+- `manifest` 的 `checksum` 与包内 `app.tgz` 的 MD5 一致（1.2.9 为 `e2d03c310f0b0983be5110c051006cbd`）。
 - 包内 `app.tgz` 顶层为 `config`、`scripts`、`ui`，不含统一网关文件。
-- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.8`、`service_port=4433`、`os_min_version=1.1.3`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
+- `manifest` 关键字段：`appname=HFishLite`、`version=1.2.9`、`service_port=4433`、`os_min_version=1.1.3`、`platform=all`、`checkport=true`、`ctl_stop=true`、`disable_authorization_path=true`。
 
 ## 源码
 
@@ -187,7 +200,7 @@ FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一
 ## 构建
 
 ```text
-fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.8.fpk
+fnpack build          # 输出 HFishLite.fpk，随后按版本号重命名为 HFishLite1.2.9.fpk
 ```
 
 打包成功后不得再修改包内文件；应用内容变化必须递增版本并重新构建。

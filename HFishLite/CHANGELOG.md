@@ -2,6 +2,26 @@
 
 本文件记录 `HFishLite`（HFish 蜜罐（轻量版））的版本变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。本仓库自 1.0.9 起收录该应用，1.0.8 及更早版本的记录不在本文件中。
 
+## [1.2.9] - 2026-12-31
+
+### 变更
+
+- **版本号与下载地址前缀改为内置固定、只读且与标签同行**：安装向导「安装包来源」与升级向导「目标版本」中，「HFish 版本号」（`3.3.6`）与「官方下载地址前缀」（`https://hfish.cn-bj.ufileos.com`）不再是可编辑的 `text` 字段，改为一行 `tips` 文案「标签：值」，只展示不可改、两项各自与标签同一行显示。平台向导字段类型仅有 `text / password / radio / checkbox / select / switch / tips`，无 `disabled` / `readonly` 与布局属性，`tips` 是唯一能同时满足「只读 + 同行」的形态；固定值同时写死在 `common.sh` 的 `HFISH_DEFAULT_VERSION` / `HFISH_DEFAULT_BASE`，向导即使被异常注入也无法改变实际下载目标。
+- **删除本地安装包路径与离线包安装通道**：安装向导移除 `wizard_package_path` 字段及其提示，`hfish_install.sh` 删除 `resolve_local_package` 与「离线包优先」分支，`acquire_package` 改为「缓存复用 → 官方源/备用源联网下载」，缓存校验失败即删除重下；`require_commands` 中 `curl` / `wget` 均缺失时的提示改为只支持官方源联网下载，不再引导粘贴本地路径。
+- **脚本与固定值对齐**：`common.sh` 的 `hfish_resolve_version()` / `hfish_resolve_base()` 直接返回内置固定值，诊断日志的 `wizard:` 行改为标注「固定」并去掉 `package_path`；两份 `common.sh`（`app/scripts`、`cmd/_shared`）保持逐字节一致。`cmd/install_init`、`cmd/upgrade_init` 删除本地包分支，参数校验与失败文案改为「内置 HFish 版本号 / 内置官方下载地址前缀不合法」。
+- **多源回退保留**：`hfish_download_bases()` 仍按「`HFISH_BASE_URL` → 固定主源 → 官方备用源 1 → 官方备用源 2」去重回退，主源不可达时自动切换，全部失败才中止并逐源给出原因与 `install-debug.log` 位置。
+- **向导文案重写**：安装须知改为「固定版本 3.3.6、按架构从官方源下载约 118MB 包、低权限用户运行、4433 / 4434、至少 1024MB 内存、NAS 需能访问 `hfish.cn-bj.ufileos.com`、下载中断即中止」；升级说明同步为「按内置固定版本从官方源获取，`config.toml` / 数据库 / 日志 / 蜜罐配置保留」。
+- 回环 + 前置转发（4433 → 127.0.0.1:14433）、4434 节点通信、低端口蜜罐与卸载保留数据行为均不变。
+
+### 验证
+
+- 12 个脚本 `bash -n` 全部通过，失败 0；`python tools/check_wizard.py` 6 项通过、0 警告、0 失败（`wizard/install` 2 步 / 0 字段、`wizard/upgrade` 2 步 / 0 字段、`wizard/uninstall` 1 步 / 1 字段，`wizard/config` 未提供）。
+- 脚本内已无 `wizard_hfish_version`、`wizard_download_base`、`wizard_package_path` 引用；两份 `common.sh` SHA256 一致。
+- 包内 `META-INF/checksums.json` 19/19 一致；`manifest.checksum` 与 `app.tgz` MD5 一致（`e2d03c310f0b0983be5110c051006cbd`）；签名算法 `RSA-SHA256`；包内无 `__pycache__` / `.pyc`。
+- 包内 `cmd/*` 与 `app.tgz` 内 `scripts/*.sh` 与源码逐字节一致，CRLF=0。
+- 成品 `HFishLite1.2.9.fpk`，139,496 字节，SHA256 `8c952dbbb177660049076db8ae6e6b7e644e6cff17dbc96b0bd7193d7b35c1f3`。
+- **待真机验证（阻塞）**：1.2.8 真机安装后启用失败，`hfish.log` 出现 `tgz.go:186: decompress copy err: unexpected EOF` 后 `signal: segmentation fault`，HFish 本体反复崩溃、14433 始终未监听，与转发/回环逻辑无关。需先重新获取官方 3.3.6 安装包并确认本体能正常启动，再验证 4433 为 `0.0.0.0:4433`（无 `*:4433`）、14433 为 `127.0.0.1:14433`。
+
 ## [1.2.8] - 2026-12-31
 
 ### 变更

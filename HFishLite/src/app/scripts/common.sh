@@ -3,6 +3,8 @@
 # 由 cmd/ 生命周期脚本与 app/scripts/ 下的脚本通过 source 引用，不直接执行。
 # 约定：本文件只定义变量与函数；失败信息统一写入 $TRIM_TEMP_LOGFILE（审核要求 G2/G5）。
 
+# 1.2.9 起「HFish 版本号」与「官方下载地址前缀」改为内置固定值，不再从安装向导读取：
+# 向导里已无对应输入项，用户无法改动，避免填错版本导致 404 或架构不匹配。
 HFISH_DEFAULT_VERSION="3.3.6"
 HFISH_DEFAULT_BASE="https://hfish.cn-bj.ufileos.com"
 # 备用下载源（1.0.4）：主源失败/返回非 200 时按顺序回退。置空即关闭该源。
@@ -215,9 +217,8 @@ hfish_diag_env() {
         printf 'TRIM_SERVICE_PORT=%s -> web=%s api=%s\n' \
             "${TRIM_SERVICE_PORT:-<unset>}" "${HFISH_WEB_PORT}" "${HFISH_API_PORT}"
         printf 'HFISH_DATA_DIR=%s link=%s\n' "${HFISH_DATA_DIR}" "${HFISH_LINK_DIR}"
-        printf 'wizard: version=%s base=%s package_path=%s bind=%s bind_custom=%s\n' \
-            "${wizard_hfish_version:-<empty>}" "${wizard_download_base:-<empty>}" \
-            "${wizard_package_path:-<empty>}" \
+        printf 'wizard: version=%s（固定） base=%s（固定） bind=%s bind_custom=%s\n' \
+            "${HFISH_DEFAULT_VERSION}" "${HFISH_DEFAULT_BASE}" \
             "${wizard_bind_addr:-<empty>}" "${wizard_bind_custom:-<empty>}"
         printf 'listen: forward=%s hfish_web=%s expect_api=%s inner_port=%s iface_ipv4=[%s]\n' \
             "$(hfish_web_forward_addr)" "$(hfish_web_listen_addr)" "$(hfish_api_listen_addr)" \
@@ -355,8 +356,8 @@ hfish_detect_arch() {
 }
 
 hfish_resolve_version() {
-    local v="${wizard_hfish_version:-}"
-    [ -z "${v}" ] && v="${HFISH_DEFAULT_VERSION}"
+    # 1.2.9：固定为内置版本号，安装向导不再提供「HFish 版本号」输入项。
+    local v="${HFISH_DEFAULT_VERSION}"
     case "${v}" in
         ""|*[!0-9.]*) return 1 ;;
     esac
@@ -364,8 +365,9 @@ hfish_resolve_version() {
 }
 
 hfish_resolve_base() {
-    local b="${wizard_download_base:-}"
-    [ -z "${b}" ] && b="${HFISH_DEFAULT_BASE}"
+    # 1.2.9：固定为内置官方下载地址前缀，安装向导不再提供「官方下载地址前缀」输入项；
+    # 主源不可达时由 hfish_download_bases 自动回退备用源。
+    local b="${HFISH_DEFAULT_BASE}"
     b="${b%/}"
     case "${b}" in
         http://*|https://*) printf '%s' "${b}" ;;
