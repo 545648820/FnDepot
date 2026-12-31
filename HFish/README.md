@@ -1,6 +1,6 @@
 # HFish 蜜罐（`HFish`）
 
-已废弃，后续不在更新
+已废弃，后续不再更新
 
 ## 应用信息
 
@@ -30,7 +30,7 @@
 
 - 双架构合一包：`x86_64` 与 `ARM64` 均为 HFish 3.3.6 官方原版程序，安装时按 `uname -m` 自动部署对应架构。
 - Web 管理台走 HTTPS 4433，节点通信 4434，桌面入口为 HTTPS 直连。
-- 不接入飞牛统一网关：包内不含 `gateway.py` / `gateway_watchdog.sh`，`cmd/main` 内无网关启停逻辑，`ui/config` 不含 `gatewayPrefix` / `gatewaySocket`，`manifest` 不含 `install_dep_apps`，`os_min_version` 为 `0.0.1`（不要求 fnOS 1.1.3100）。
+- 不接入飞牛统一网关：包内不含 `gateway.py` / `gateway_watchdog.sh`，`cmd/main` 内无网关启停逻辑，`ui/config` 不含 `gatewayPrefix` / `gatewaySocket`，`manifest` 不含 `install_dep_apps`，`os_min_version` 为 `0.0.1`（不要求 fnOS 1.1.3100）。该 `os_min_version` 为历史包固化保留的占位值，HFish 已废弃、不再重新打包上架；需要蜜罐能力请使用 `HFishLite`（`os_min_version=1.2.1202`）。
 - 以 `root` 运行，运行数据保存在 `/var/apps/HFish/var/hfish` 并软链接到 `/usr/share/hfish`；卸载仅移除软链接，不删除 NAS 其他数据。
 
 ## 安装包
@@ -41,7 +41,7 @@
 
 双架构原生程序使包体达到约 235 MB，超过 GitHub 单文件 100 MB 限制，因此安装包以 GitHub Release 资产形式发布，`fnpack.json` 中 `download_url` 使用 Release 资产绝对地址：
 
-`https://github.com/w5456448820/FnDepot/releases/download/v1.0.0/HFish_1.0.0.fpk`
+`https://github.com/545648820/FnDepot/releases/download/v1.0.0/HFish_1.0.0.fpk`
 
 ## 校验
 

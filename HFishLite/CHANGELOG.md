@@ -39,6 +39,20 @@
 - 包内 `META-INF/checksums.json` 19/19 一致（SHA256）；`manifest.checksum` = `app.tgz` MD5（`ef19d2436177d3f0b54bfec02eb470d8`）。
 - 成品 `HFishLite1.2.4.fpk`，136,388 字节，SHA256 `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A`。
 
+## [1.2.3] - 2026-12-30
+
+### 变更
+
+- 移除应用设置「运行设置」页：`wizard/config` 从包内删除，应用内不再提供任何配置项。
+- 安装向导「网络监听」移除 IPv6 开关：安装后默认同时监听 IPv4 与 IPv6（双栈），如需限制 IPv6 请在内核或防火墙层处理。
+- 监听地址固定为「自动（全部网卡）」，端口与其余脚本逻辑未改动。
+- 新增 `HFishLite1.2.3.fpk`（136,218 字节，SHA256 `f2f94cd8f03f017a26532d05bc3a7dd82ada130c2f9d49e268a17d73275882b0`）；该包此前未登记进 `fnpack.json` 与本仓库根 `CHANGELOG.md`，现已补齐。
+
+### 验证
+
+- `META-INF/checksums.json` 19 个条目逐文件一致；`manifest.checksum` = 包内 `app.tgz` MD5（`68dc9eac7a904fc62fc92501167634ed`）。
+- 包内共 27 个条目，较 1.2.2 少 `wizard/config` 一项（按设计移除）。
+
 ## [1.2.2] - 2026-12-30
 
 ### 变更

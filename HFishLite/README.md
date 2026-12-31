@@ -65,8 +65,20 @@ HFish 版本号与官方下载地址前缀**内置固定，向导只读展示，
 - **最低系统版本**：`0.0.1` 占位值按实测环境改为 `1.2.1202`。
 - **文案统一**：启动就绪判定、启动失败原因、配置回调与安装回调的提示统一为「应用不接管监听」口径，不再出现「到应用设置重新保存网络监听」「开启 IPv6 重装」等指引。
 
-- 1.2.4（2026-12-30）：移除应用设置中的「运行设置」页面；安装向导「网络监听」保留 IPv6 勾选框（默认不勾选，仅监听 IPv4，勾选后同时监听 IPv4 与 IPv6）；监听地址固定为自动（全部网卡），端口与其余脚本逻辑未改动；如需在安装后调整 IPv6，可在应用中心重装并重新选择
-  - 应用设置不再提供 IPv6 开关等配置项，`manifest` 的 `desc` 与 `changelog` 同步；成品 `HFishLite1.2.4.fpk`，136,388 字节，SHA256 `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A`。
+### 1.2.4（2026-12-30）
+
+- **移除应用设置「运行设置」页**：应用设置不再提供 IPv6 开关等配置项，`manifest` 的 `desc` 与 `changelog` 同步调整。
+- **安装向导恢复 IPv6 勾选框**（1.2.3 曾移除）：默认不勾选（仅监听 IPv4），勾选后同时监听 IPv4 与 IPv6；安装完成后如需调整只能重装并重新选择。
+- **监听地址固定为「自动（全部网卡）」**：端口与其余脚本逻辑未改动。
+- 成品 `HFishLite1.2.4.fpk`，136,388 字节，SHA256 `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A`。
+
+### 1.2.3（2026-12-30）
+
+- **移除应用设置「运行设置」页**：应用内不再提供任何配置项，`wizard/config` 从包内删除。
+- **安装向导「网络监听」移除 IPv6 开关**：安装后默认同时监听 IPv4 与 IPv6（双栈），无需配置；如需限制 IPv6 请在内核或防火墙层处理。
+- **监听地址固定为自动（全部网卡）**，端口与其余脚本逻辑未改动。
+- 安装包 `HFishLite1.2.3.fpk`（136,218 字节，SHA256 `f2f94cd8f03f017a26532d05bc3a7dd82ada130c2f9d49e268a17d73275882b0`），包内校验 19 项、`manifest.checksum` = `68dc9eac7a904fc62fc92501167634ed`；该包此前未登记进 `fnpack.json`，现已补齐发行记录。
+
 ### 1.2.2（2026-12-30）
 
 - 内容与 1.2.1 完全一致（逐字节相同），仅递增版本号并重新构建、重新签名，用于区分 1.2.1 的构建产物。
@@ -87,10 +99,10 @@ HFish 版本号与官方下载地址前缀**内置固定，向导只读展示，
 - **监听地址彻底固定为「自动（全部网卡）」**：`wizard/install` 删除 `wizard_bind_addr` 下拉与 `wizard_bind_custom` 输入，`wizard/config` 同步删除同一组字段，安装向导与应用设置均不再出现「监听地址」。
 - **脚本兜底保留**：`hfish_install.sh` 入口显式置 `wizard_bind_addr="auto"`、`wizard_bind_custom=""` 并记日志；`hfish_validate_bind` 等校验函数与网卡候选注入保留在代码中，作为历史配置兼容与自愈链路。
 - **提示改写**：安装须知与运行设置说明改为「监听地址固定、两处均不可改，需要限定来源请用防火墙或上游策略」。
-- 新增 `HFishLite1.1.9.fpk`（136,572 字节，SHA256 `f911009d1ad99d8af5d9a43a9d5284ff93753e4ae9a0cf24a1013a05f6cad314`），包内校验 20/20、`manifest.checksum` 与 `app.tgz` MD5 一致。
+- 构建过 `HFishLite1.1.9.fpk`（136,572 字节，SHA256 `f911009d1ad99d8af5d9a43a9d5284ff93753e4ae9a0cf24a1013a05f6cad314`），包内校验 20/20、`manifest.checksum` 与 `app.tgz` MD5 一致；该包未入库、未发布，GitHub Release 无此版本。
 
 ### 1.1.8（2026-12-30）
-- 新增 `HFishLite1.1.8.fpk`（136,855 字节，SHA256 `1e5fee115186fcd72da3939fafd73473f63692cb35ebb0be408a7323eae8723e`）。
+- 构建过 `HFishLite1.1.8.fpk`（136,855 字节，SHA256 `1e5fee115186fcd72da3939fafd73473f63692cb35ebb0be408a7323eae8723e`）；该包未入库、未发布，GitHub Release 无此版本。
 
 ### 1.1.7（2026-12-29）
 
@@ -98,7 +110,7 @@ HFish 版本号与官方下载地址前缀**内置固定，向导只读展示，
 
 - **恢复「监听地址」字段**：样式与「应用设置 → 网络监听」一致（下拉），但 `options` 只有唯一一项「自动（全部网卡）」、`initValue=auto`，安装阶段不存在其它可选值，等同于固定自动且不可更改。
 - **后端未改**：安装脚本入口继续兜底 `wizard_bind_addr=auto`；`wizard/config` 完整下拉、网卡候选注入与启动自愈逻辑保持不变。
-- 新增 `HFishLite1.1.7.fpk`（136,319 字节），1.1.6 归档为 `HFishLite_1.1.6_prev.fpk`。
+- 新增 `HFishLite1.1.7.fpk`（136,319 字节），1.1.6 包保留为 `HFishLite1.1.6.fpk`（136,379 字节，SHA256 `d30023b117b0f12097270457ba27f70578ba927c3672561deeb511924a338c83`），现已补登记进 `fnpack.json`。
 
 ### 1.1.6（2026-12-29）
 
@@ -167,7 +179,7 @@ HFish 版本号与官方下载地址前缀**内置固定，向导只读展示，
 | 包内 `META-INF/checksums.json` 逐文件校验 | 19/19 |
 | `manifest` 与包体一致性 | `checksum` = `app.tgz` MD5（`0180c248b650c89db0a0f14cc1c37453`） |
 | 签名完整性 | `META-INF` 3 个文件（`checksums.json`、`developer.crt`、`signature.json`），`RSA-SHA256` |
-| 真机验证 | 未验证：1.2.5 尚未在真机安装；安装后应确认桌面图标可跳转管理台、`ss -lnt` 中 4433 与 4434 已监听 |
+| 真机验证 | 未验证（1.2.5 尚未在真机安装；安装后应确认桌面图标可跳转管理台、`ss -lnt` 中 4433 与 4434 已监听） |
 
 ## 安装包
 
@@ -175,9 +187,21 @@ HFish 版本号与官方下载地址前缀**内置固定，向导只读展示，
 | --- | --- | --- |
 | `HFishLite1.2.5.fpk` | 133,067 字节 | `421B5F6C30474AA5B408404E38B5567F80A4FC658716B0B349399E1402744B75` |
 | `HFishLite1.2.4.fpk` | 136,388 字节 | `B2B060E4E1458F401BA5389E64FEDCDB903CA67BABF98CC9A5A29FADB391748A` |
-| `HFishLite1.2.2.fpk` | 136,418 字节 | `ea8e52d68886eea17993ef6f183314bad97449c055f5b33a0900dbcd3fd0c25d` |
-| `HFishLite1.2.1.fpk` | 136,740 字节 | `84759705dcc9749ffae712bc9546887d3558235b1bb58e2a9ec9c74d6c7b99f6` |
-| `HFishLite1.2.0.fpk` | 136,657 字节 | `e5d5dfb51f65084ff463472a9178c5e7f36a2d7f8cb30b647416d923287c009f` |
+| `HFishLite1.2.3.fpk` | 136,218 字节 | `F2F94CD8F03F017A26532D05BC3A7DD82ADA130C2F9D49E268A17D73275882B0` |
+| `HFishLite1.2.2.fpk` | 136,418 字节 | `EA8E52D68886EEA17993EF6F183314BAD97449C055F5B33A0900DBCD3FD0C25D` |
+| `HFishLite1.2.1.fpk` | 136,740 字节 | `84759705DCC9749FFAE712BC9546887D3558235B1BB58E2A9EC9C74D6C7B99F6` |
+| `HFishLite1.2.0.fpk` | 136,657 字节 | `E5D5DFB51F65084FF463472A9178C5E7F36A2D7F8CB30B647416D923287C009F` |
+| `HFishLite1.1.7.fpk` | 136,319 字节 | `F4B373DAF8484B8E8BF672A5A3263E77B458D11BDC77584366DFCD3BA58D3451` |
+| `HFishLite1.1.6.fpk` | 136,379 字节 | `D30023B117B0F12097270457BA27F70578BA927C3672561DEEB511924A338C83` |
+| `HFishLite1.1.5.fpk` | 135,925 字节 | `3D908B9D6DBAEBAF00D34758EE99FEB707364C8B7EF49C590D3F8FAD2A242C59` |
+| `HFishLite1.1.2.fpk` | 134,132 字节 | `811F308579BF3D2208A83CE12E9B3F08E72B310977A22EC545CF135A5E7035D2` |
+| `HFishLite1.1.0.fpk` | 133,327 字节 | `9B887918733BC9C656F1DEABE3C490D3FFAFF58E8C8495C0584BA230B1088B05` |
+| `HFishLite1.0.9.fpk` | 137,538 字节 | `5E1C57DA6276ACB4F6ACF4AF46B17CBFA78BF12FD4F5584979F200FD03132275` |
+
+## 预览图
+
+- 索引当前只上架 `previews/preview_2_uninstall.png`（卸载确认页），与实际界面一致。
+- `previews/preview_1_network.png`、`previews/preview_3_settings.png` 为 1.2.4 及更早版本界面截图，含 1.2.5 已删除的「启用 IPv6 监听」「监听地址」字段，已从 `fnpack.json` 的 `preview_urls` 移除；文件保留在仓库作为历史素材，待真机重截后重新上架。
 
 ## 校验
 
@@ -190,7 +214,7 @@ HFish 版本号与官方下载地址前缀**内置固定，向导只读展示，
 
 FPK 构建源码位于 [`src/`](src/)，目录布局与官方 `fnpack` 标准一致：`manifest`、`ICON.PNG`、`ICON_256.PNG`、`cmd/`、`config/`、`wizard/` 在包根，运行文件归入 `app/`（`app/scripts`、`app/ui`）。
 
-`tools/` 为不随包发布的打包前工具：`tools/check_wizard.py` 校验四个向导文件的结构、字段类型、`tips` 非空与 `manifest` 版本号一致性，构建前执行 `python tools/check_wizard.py`，输出 `PASS` / `WARN` / `FAIL`。设备侧网络自检脚本 `app/scripts/hfish_net_check.sh` 随包发布，部署后可直接在 NAS 上执行排障。构建与调试说明见 [`src/README.md`](src/README.md)。
+`tools/` 为不随包发布的打包前工具：`tools/check_wizard.py` 校验三个向导文件（`wizard/config` 已按设计移除）的结构、字段类型、`tips` 非空与 `manifest` 版本号一致性，构建前执行 `python tools/check_wizard.py`，输出 `PASS` / `WARN` / `FAIL`。设备侧网络自检脚本 `app/scripts/hfish_net_check.sh` 随包发布，部署后可直接在 NAS 上执行排障。构建与调试说明见 [`src/README.md`](src/README.md)。
 
 ## 构建
 
