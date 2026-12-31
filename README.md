@@ -51,7 +51,7 @@
         ├── cmd/  config/  wizard/  ui/  www/
         ├── server/                   # 服务端实现（含 vendor 依赖，已入库）
         └── build/                    # build_fpk.py 打包脚本、check_elf_deps.py 依赖自检
-├── HFish/                            # 应用目录：HFish 蜜罐（安装包为 Release v1.0.0 资产）
+├── HFish/                            # 应用目录：HFish 蜜罐（已废弃）
     ├── README.md                  # 应用说明、版本历史、校验与构建方式
     ├── HFish_1.0.0.fpk            # 最新版本安装包（GitHub Release v1.0.0 资产，246,799,410 B，不入库）
     ├── icon.png                   # 应用图标（256 × 256 PNG）
@@ -62,7 +62,7 @@
 └── HFishLite/                     # 应用目录：HFish 蜜罐（轻量版）
     ├── README.md                  # 应用说明、运行设置字段与选项、版本历史、测试状态与校验
     ├── CHANGELOG.md               # 应用级变更记录
-    ├── HFishLite1.1.7.fpk         # 当前版本安装包（136,319 B，随仓库发布，同时作为 Release HFishLite-v1.1.7 资产）
+    ├── HFishLite1.2.4.fpk         # 当前版本安装包（136,319 B，随仓库发布，同时作为 Release HFishLite-v1.1.7 资产）
     ├── icon.png                   # 应用图标（256 × 256 PNG）
     ├── previews/                  # 预览图：PNG，单张 < 5 MB
     └── src/                       # 打包源码（飞牛 FPK 工程，见 src/README.md）
